@@ -2740,14 +2740,12 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         m.menu.add(0, 7, 6, "ব্রাউজিং ডেটা মুছুন")
         cur?.takeIf { it.site != null }?.let { m.menu.add(0, 9, 0, "🔁 এই চ্যাট অন্য ওয়ার্কস্পেসে নিন") }
         cur?.takeIf { it.site == null && it.jobKey == null && !it.isHome && it.url.startsWith("http") }?.let { m.menu.add(0, 11, 1, "🌐 এই সাইটকে ওয়ার্কস্পেস বানান (আলাদা লগইন)") }
-        cur?.takeIf { it.site != null }?.let { m.menu.add(0, 14, 9, "🔍 লিমিট শনাক্তকরণ পরীক্ষা") }
         cur?.site?.let { sid -> Sites.all(this).firstOrNull { it.id == sid }?.takeIf { isStudio(it) }?.let { m.menu.add(0, 80, 1, "🔑 এই AI Studio থেকে API key নিয়ে এজেন্ট বানান") } }
         if (Sites.all(this).count { isStudio(it) } > 1) m.menu.add(0, 81, 1, "🔑 সব AI Studio ওয়ার্কস্পেস থেকে API key নিয়ে এজেন্ট বানান")
         m.menu.add(0, 45, 0, "🛑 সব অটো-কাজ এখনই থামান")
         m.menu.add(0, 44, 7, "🖱 অটো-ক্লিক (পপআপ বন্ধ, অনুমতি-কার্ড, পাঠানো)").apply { isCheckable = true; isChecked = clickOn() }
         if (gcTab != null) m.menu.add(0, 43, 0, "⛔ GitHub অটো-কানেক্ট এখনই থামান")
         m.menu.add(0, 18, 8, if (GitCred.has(this)) "🔗 GitHub অটো-কানেক্ট: " + (if (gcAuto()) "চালু" else "বন্ধ") else "🔗 GitHub অটো-কানেক্ট (ইমেইল/পাসওয়ার্ড)")
-        m.menu.add(0, 17, 9, "🔍 claude.ai অনুমতি-কার্ড পরীক্ষা")
         m.menu.add(0, 15, 7, "🔒 ব্যাকগ্রাউন্ডে ট্যাব সচল রাখুন").apply { isCheckable = true; isChecked = Store.prefs(this@MainActivity).getBoolean("keep_web", true) }
         m.menu.add(0, 10, 7, "⚡ লিমিটে স্বয়ংক্রিয় সুইচ").apply { isCheckable = true; isChecked = autoSwitch }
         m.menu.add(0, 13, 8, "🔗 ডিফল্ট GitHub রিপো (Claude Code)")
@@ -2759,8 +2757,6 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         if (urlOk(ct)) {
             m.menu.add(0, 20, 1, if (Bookmarks.has(this, ct!!.url)) "★ বুকমার্ক সরান" else "☆ বুকমার্ক যোগ করুন")
             m.menu.add(0, 23, 1, "🔎 পেজে খুঁজুন")
-            m.menu.add(0, 24, 1, "↗ শেয়ার করুন")
-            m.menu.add(0, 25, 1, "🔗 লিংক কপি")
             m.menu.add(0, 26, 1, "🖨 প্রিন্ট / PDF সেভ")
         }
         m.menu.add(0, 50, 2, "🤖 এজেন্ট")
@@ -2870,8 +2866,8 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         val groups = listOf(
             "অটো-রেকর্ডার" to listOf(82),
-            "এজেন্ট এবং ওয়ার্কস্পেস" to listOf(50, 51, 9, 11, 10, 15, 14, 17),
-            "পেজ" to listOf(20, 23, 24, 25, 26, 29, 12),
+            "এজেন্ট এবং ওয়ার্কস্পেস" to listOf(50, 51, 9, 11, 10, 15),
+            "পেজ" to listOf(20, 23, 26, 29, 12),
             "লাইব্রেরি" to listOf(21, 22, 30, 27),
             "লগইন ও AI" to listOf(62, 61, 63, 60),
             "GitHub" to listOf(18, 13, 16, 40, 41, 42),
