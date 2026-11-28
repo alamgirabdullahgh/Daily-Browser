@@ -534,7 +534,7 @@ class MainActivity : Activity() {
         try { unregisterReceiver(rx) } catch (_: Exception) {}
         Live.onUpdate = null
         // সাইটের ট্যাব খোলা থাকলে ব্যাকগ্রাউন্ডেও সচল রাখি (ফোরগ্রাউন্ড সার্ভিস + CPU/Wi-Fi জাগানো)
-        if (Store.prefs(this).getBoolean("keep_web", true) && tabs.any { it.jobKey == null && !it.isHome && it.url.startsWith("http") }) {
+        if (tabs.any { it.jobKey == null && !it.isHome && it.url.startsWith("http") }) {
             Keep.webUntil = System.currentTimeMillis() + 3 * 60 * 60 * 1000L
             KeepAliveService.start(this)
         }
@@ -2746,25 +2746,16 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         m.menu.add(0, 44, 7, "🖱 অটো-ক্লিক (পপআপ বন্ধ, অনুমতি-কার্ড, পাঠানো)").apply { isCheckable = true; isChecked = clickOn() }
         if (gcTab != null) m.menu.add(0, 43, 0, "⛔ GitHub অটো-কানেক্ট এখনই থামান")
         m.menu.add(0, 18, 8, if (GitCred.has(this)) "🔗 GitHub অটো-কানেক্ট: " + (if (gcAuto()) "চালু" else "বন্ধ") else "🔗 GitHub অটো-কানেক্ট (ইমেইল/পাসওয়ার্ড)")
-        m.menu.add(0, 15, 7, "🔒 ব্যাকগ্রাউন্ডে ট্যাব সচল রাখুন").apply { isCheckable = true; isChecked = Store.prefs(this@MainActivity).getBoolean("keep_web", true) }
         m.menu.add(0, 10, 7, "⚡ লিমিটে স্বয়ংক্রিয় সুইচ").apply { isCheckable = true; isChecked = autoSwitch }
         m.menu.add(0, 13, 8, "🔗 ডিফল্ট GitHub রিপো (Claude Code)")
         m.menu.add(0, 16, 8, if (Secret.has(this)) "🔑 GitHub টোকেন: সেট আছে (বদল/মুছুন)" else "🔑 GitHub টোকেন (হ্যান্ডঅফে সাথে যাবে)")
         m.menu.add(0, 40, 9, "🐙 GitHub লগইন মুছুন (এই ওয়ার্কস্পেস/ট্যাব)")
         m.menu.add(0, 41, 9, "🐙 GitHub লগইন অন্য ওয়ার্কস্পেসে কপি")
         m.menu.add(0, 42, 9, "🐙 সব জায়গার GitHub লগইন মুছুন")
-        val ct = cur
-        if (urlOk(ct)) {
-            m.menu.add(0, 20, 1, if (Bookmarks.has(this, ct!!.url)) "★ বুকমার্ক সরান" else "☆ বুকমার্ক যোগ করুন")
-            m.menu.add(0, 23, 1, "🔎 পেজে খুঁজুন")
-            m.menu.add(0, 26, 1, "🖨 প্রিন্ট / PDF সেভ")
-        }
         m.menu.add(0, 50, 2, "🤖 এজেন্ট")
         m.menu.add(0, 51, 2, "📤 কাজ নিজে থেকে এজেন্টকে পাঠানো").apply { isCheckable = true; isChecked = agentAuto() }
-        m.menu.add(0, 21, 2, "📚 বুকমার্ক তালিকা")
         m.menu.add(0, 22, 2, "🕘 ইতিহাস")
         m.menu.add(0, 27, 2, "🕶 নতুন ইনকগনিটো ট্যাব")
-        m.menu.add(0, 29, 2, "🔠 লেখার আকার")
         m.menu.add(0, 30, 2, "⬇ ডাউনলোড তালিকা")
         m.setOnMenuItemClickListener {
             when (it.itemId) {
@@ -2866,9 +2857,9 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         val groups = listOf(
             "অটো-রেকর্ডার" to listOf(82),
-            "এজেন্ট এবং ওয়ার্কস্পেস" to listOf(50, 51, 9, 11, 10, 15),
-            "পেজ" to listOf(20, 23, 26, 29, 12),
-            "লাইব্রেরি" to listOf(21, 22, 30, 27),
+            "এজেন্ট এবং ওয়ার্কস্পেস" to listOf(50, 51, 9, 11, 10),
+            "পেজ" to listOf(12),
+            "লাইব্রেরি" to listOf(22, 30, 27),
             "লগইন ও AI" to listOf(62, 61, 63, 60),
             "GitHub" to listOf(18, 13, 16, 40, 41, 42),
             "অ্যাপ" to listOf(6, 7)
