@@ -73,12 +73,21 @@ var m=s.match(re);return m?s.slice(Math.max(0,m.index-20),m.index+160):'';
     fun claudeJs(allowInstall: Boolean, probe: Boolean = false) = """(function(){try{
 /* নিরাপত্তা: শুধু GitHub-এর কানেক্টর/প্লাগিন পাতায় চলে। পাতার নাম বদলায় (Connectors → Plugins), ঠিকানাও UUID হয়ে যায়; তাই ঠিকানার 'github' শব্দ নয়, পাতার ভেতরের লেখা দেখে চিনি:
    শিরোনাম (h1/h2) GitHub, অথবা পাতায় "Claude GitHub App"/"GitHub account" লেখা। অন্য প্লাগিনের পাতায় বা তালিকায় কিছুই চাপে না */
-var PP=location.pathname;if(PP.indexOf('/customize')!==0)return 'wrongpage';
+var PP=location.pathname;if(PP==='/'||/^\/(new|chat|login|logout|recents|projects?|artifacts)(\/|${'$'})/.test(PP))return 'wrongpage'; /* আগে শুধু /customize ধরা হতো; Plugins পাতার ঠিকানা বদলালে 'ভুল পাতা' ভেবে রিলোডের লুপে পড়ত — এখন ঠিকানা নয়, ভেতরের লেখা দেখে চিনি */
 var BT=(document.body.innerText||'').slice(0,8000),HH='';try{var hs=document.querySelectorAll('h1,h2,h3,[role=heading]');for(var hi=0;hi<hs.length&&hi<6;hi++)HH+=' '+(hs[hi].innerText||'')}catch(e){}
 if(BT.replace(/\s+/g,' ').trim().length<150)return 'loading'; /* পাতা এখনো আঁকা হয়নি (SPA) — ভুল পাতা ভেবে রিলোড নয় */
 /* Plugins তালিকা পাতা: 'Your plugins'-এ GitHub থাকলে কানেক্টেড ধরি (তালিকা থেকে আর কানেক্টর ঠিকানা খুলে ঘোরা নয়) */
 if(/your plugins/i.test(BT)&&/(^|\n)\s*github\b/i.test((BT.split(/most used/i)[0]||'').split(/your plugins/i)[1]||''))return 'listed';
-if(!(/^\s*github\b/i.test(HH.trim())||/connect your github account|claude github app|github account (connected|not connected)/i.test(BT)))return 'wrongpage';
+/* সারি-ভিত্তিক শনাক্ত: পাতায় যে 'GitHub' লেখা সারি/কার্ড আছে, তার ভেতরে 'Connected' আছে কিনা ('Connect' বোতাম নয়)। তালিকা বা Plugins পাতার ভাঙা-লেআউটেও কাজ করে */
+function rt(q){var o=[],ls=q.querySelectorAll('*');for(var i=0;i<ls.length;i++){if(!ls[i].children.length){var s=(ls[i].textContent||'').trim();if(s)o.push(s)}}if(!o.length)o.push((q.textContent||'').trim());return o.join(' ').replace(/\s+/g,' ')}
+function gRow(){try{var al=[].slice.call(document.querySelectorAll('a,button,div,span,p,h1,h2,h3,li,[role=listitem],[role=row]'));
+ for(var i=0;i<al.length;i++){var e=al[i];if(e.children.length>2)continue;var t0=(e.innerText||'').replace(/\s+/g,' ').trim();if(!/^github( integration| app)?${'$'}/i.test(t0))continue;
+  var p=e,k=0;while(p&&k<5){var pt=rt(p);if(pt.length>420)break;
+   if(/\bconnected\b/i.test(pt)&&!/\bnot connected\b/i.test(pt))return 'c';
+   if(/\bconnect\b/i.test(pt))return 'n';
+   p=p.parentElement;k++}}
+ return ''}catch(e){return ''}}
+if(!(/^\s*github\b/i.test(HH.trim())||/connect your github account|claude github app|github account (connected|not connected)/i.test(BT)))return gRow()==='c'?'listed':'wrongpage';
 function vis(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0}
 function tx(e){return(e.innerText||e.textContent||'').replace(/\s+/g,' ').replace(/[\s\u2197\u2192\u203a\u00bb]+${'$'}/,'').trim()}
 function dsb(e){return e.disabled||e.getAttribute('aria-disabled')==='true'}
@@ -91,7 +100,7 @@ var root=document.querySelector('[role="dialog"]')||document.querySelector('main
 var sc=scan(root);if(!sc.dis&&!sc.conn&&!sc.ins&&root!==document.body)sc=scan(document.body);
 var dis=sc.dis,conn=sc.conn,ins=sc.ins;
 /* নতুন Plugins পাতায় 'Disconnect' বোতাম দেখা যায় না (শুধু ✓ Connected ও ⋯ মেনু); তাই লেখা দেখেও কানেক্টেড ধরি */
-var isConn=!!dis||/github account connected/i.test(BT)||(!conn&&/(^|\n)\s*connected\s*(\n|${'$'})/i.test(BT));
+var isConn=!!dis||/github account connected/i.test(BT)||(!conn&&/(^|\n)\s*connected\s*(\n|${'$'})/i.test(BT))||(!conn&&BT.split(/\n/).some(function(l){return /^\W{0,3}connected(\s+(as|to|via|with)\b.*)?${'$'}/i.test(l.trim())}))||(!conn&&gRow()==='c');
 if(conn){if($probe)return 'waiting';sv(conn);conn.click();return 'clicked:Connect'}
 if(isConn&&ins&&$allowInstall){
  /* Install on GitHub নতুন উইন্ডো খোলে; অটো-কানেক্ট একই ট্যাবে চলে, তাই ক্লিকের ঠিক আগে window.open-কে এই ট্যাবেই নেভিগেট করাই */

@@ -1780,6 +1780,17 @@ class MainActivity : Activity() {
         }
     }
 
+    /** ব্যর্থ ঘোষণার আগে শেষবার পাতা পড়ে দেখি (শুধু-পড়া): GitHub সত্যিই কানেক্টেড দেখালে ব্যর্থ নয়, সফল ধরে চ্যাটে ফিরি */
+    private fun gcProbeFinish(t: Tab, failMsg: String) {
+        gcTab = null
+        val where = try { Uri.parse(t.web.url ?: "").path ?: "" } catch (_: Exception) { "" }
+        t.web.evaluateJavascript(GitConnect.claudeJs(false, true)) { raw0 ->
+            val r0 = Sites.unquote(raw0)
+            if (r0 == "connected" || r0 == "listed") gcFinish(t, true, "GitHub কানেক্ট হয়েছে ✔ — চ্যাটে ফিরছি")
+            else gcFinish(t, false, failMsg + " [পাতা: " + where.take(60) + ", জবাব: " + r0.take(20) + "]")
+        }
+    }
+
     private val gcTick = object : Runnable {
         override fun run() {
             val t = gcTab ?: return
@@ -1793,7 +1804,8 @@ class MainActivity : Activity() {
                 }
                 // পাকা বাঁধ: কানেক্টর ঠিকানা মোট ৪ বারের বেশি লোড হলে বা 'Connected' দেখার পর ৪০ সেকেন্ড পেরোলে আর ঘোরা নয়
                 if (gcLoads > 4 || (gcSawConn && System.currentTimeMillis() - gcStartAt > 40000L)) {
-                    gcFinish(t, gcSawConn, if (gcSawConn) "GitHub কানেক্ট হয়েছে ✔ — চ্যাটে ফিরছি" else "অটো-কানেক্ট ঘুরছিল — থামিয়ে চ্যাটে ফিরছি, হাতে করুন")
+                    if (gcSawConn) gcFinish(t, true, "GitHub কানেক্ট হয়েছে ✔ — চ্যাটে ফিরছি")
+                    else gcProbeFinish(t, "অটো-কানেক্ট ঘুরছিল — থামিয়ে চ্যাটে ফিরছি, হাতে করুন")
                     return
                 }
                 if (System.currentTimeMillis() - gcStartAt > 3 * 60000L) {
@@ -1829,26 +1841,26 @@ class MainActivity : Activity() {
                         }
                     }
                     host == "claude.ai" || host == "www.claude.ai" -> {
-                        // পাতার নাম/ঠিকানা বদলায় (connectors/github ↔ plugins/UUID): /customize-এর যেকোনো পাতায় JS ভেতরের লেখা দেখে GitHub চিনে নেয়
-                        if (!path.startsWith("/customize")) {
-                            val nw = System.currentTimeMillis()
-                            // Claude পাতা বদলালে (যেমন Plugins-এ পাঠিয়ে দিলে) অনন্ত রিলোড নয়: সর্বোচ্চ ২ বার ফের চেষ্টা, তারপর থেমে আপনাকে জানায়
-                            if (nw - gcStartAt > 8000L && nw - gcLastLoad > 12000L) {
-                                if (++gcReloads > 2) { gcFinish(t, false, "Claude-এর GitHub কানেক্টর পাতা খোলা যায়নি (পাতা বদলে গেছে?) — হাতে GitHub কানেক্ট করুন"); return }
-                                gcLastLoad = nw; gcLoads++; t.web.loadUrl(if (gcReloads % 2 == 1) GitConnect.CONNECTORS_ALT else GitConnect.CONNECTORS)
-                            }
-                        }
-                        else t.web.evaluateJavascript(GitConnect.claudeJs(!gcRepoDone && gcInstallClicks < 3)) { raw ->
+                        // পাতার নাম/ঠিকানা বদলায় (connectors/github ↔ plugins/UUID ↔ অন্য পথ): ঠিকানা নয়, পাতার ভেতরের লেখা দেখে JS GitHub চিনে নেয়
+                        t.web.evaluateJavascript(GitConnect.claudeJs(!gcRepoDone && gcInstallClicks < 3)) { raw ->
                             val r = Sites.unquote(raw)
                             if (r == "loading") return@evaluateJavascript
                             if (r == "listed") { gcSawConn = true; gcFinish(t, true, "GitHub কানেক্ট আছে ✔ — চ্যাটে ফিরছি"); return@evaluateJavascript }
                             if (r == "waiting:conn" || r == "connected") gcSawConn = true
                             if (r != "wrongpage" && r != "loading") gcSeenPage = true
-                            // (আগে এখানে gcWrong শূন্য হতো — তাই কানেক্টর→Plugins→কানেক্টর ঘুরলে গণনা কখনো বাড়ত না। এখন শূন্য হয় না)
                             if (r == "wrongpage") {
+                                if (!path.startsWith("/customize")) {
+                                    // কানেক্টর/Plugins পাতার বাইরে (চ্যাট ইত্যাদি): সর্বোচ্চ ২ বার কানেক্টর পাতা খুলি, তারপর শেষবার পড়ে দেখে সিদ্ধান্ত
+                                    val nw = System.currentTimeMillis()
+                                    if (nw - gcStartAt > 8000L && nw - gcLastLoad > 12000L) {
+                                        if (++gcReloads > 2) { gcProbeFinish(t, "Claude-এর GitHub কানেক্টর পাতা খোলা যায়নি (পাতা বদলে গেছে?) — হাতে GitHub কানেক্ট করুন"); return@evaluateJavascript }
+                                        gcLastLoad = nw; gcLoads++; t.web.loadUrl(if (gcReloads % 2 == 1) GitConnect.CONNECTORS_ALT else GitConnect.CONNECTORS)
+                                    }
+                                    return@evaluateJavascript
+                                }
                                 // আগে আসল পাতা চিনে থাকলে, এখন অন্য পাতায় (Plugins তালিকা) গেছি মানে claude.ai নিজে সরিয়েছে → আর কানেক্টর খুলে ঘোরা নয়, চ্যাটে ফিরি
                                 if (gcSawConn || (gcSeenPage && gcConnectClicks == 0 && !gcInstalled)) { gcFinish(t, true, "GitHub কানেক্ট হয়েছে ✔ — চ্যাটে ফিরছি"); return@evaluateJavascript }
-                                if (++gcWrong > 2) { gcFinish(t, false, "ভুল পাতায় আছি — অটো-কানেক্ট থামিয়ে চ্যাটে ফিরছি, হাতে করুন"); return@evaluateJavascript }
+                                if (++gcWrong > 2) { gcProbeFinish(t, "ভুল পাতায় আছি — অটো-কানেক্ট থামিয়ে চ্যাটে ফিরছি, হাতে করুন"); return@evaluateJavascript }
                                 val nw2 = System.currentTimeMillis()
                                 if (nw2 - gcLastLoad > 6000L) { gcLastLoad = nw2; gcLoads++; t.web.loadUrl(if (gcWrong % 2 == 1) GitConnect.CONNECTORS else GitConnect.CONNECTORS_ALT) }
                                 return@evaluateJavascript
