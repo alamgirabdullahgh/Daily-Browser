@@ -195,8 +195,7 @@ object Runner {
         catch (e: Exception) { "ত্রুটি: ${e.message}" }
     }
 
-    fun run(c: Context, cmd0: Cmd): Pair<Job?, String?> {
-        val cmd = if (cmd0.script.contains(CliAgents.MARK)) cmd0.copy(script = cmd0.script.replace(CliAgents.MARK, CliAgents.snippet(c))) else cmd0
+    fun run(c: Context, cmd: Cmd): Pair<Job?, String?> {
         if (!installed(c)) return Pair(null, "Termux ইনস্টল করা নেই (F-Droid থেকে ইনস্টল করুন)")
         if (!hasPermission(c)) return Pair(null, "Termux-এর RUN_COMMAND অনুমতি দেওয়া নেই")
         if (cmd.background) {
