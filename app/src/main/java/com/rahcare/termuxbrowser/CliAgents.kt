@@ -32,7 +32,7 @@ object CliAgents {
     const val WEB_PORT = 7690
 
     /** cliweb.js-এর VER-এর সাথে মেলাতে হবে; অ্যাপ নতুন সংস্করণের সার্ভার না আসা পর্যন্ত ট্যাব খোলে না (পুরনো সার্ভার চলতে থাকলে ভুল পাতা খুলত) */
-    const val WEB_VER = 9
+    const val WEB_VER = 10
 
     /** কমান্ডের আইডি থেকে চ্যাট-পোর্ট (CLI বাটন না হলে null) */
     fun webPort(cmdId: String): Int? = if (cmdId.startsWith("cli_") && cmdId != "cli_ls") WEB_PORT else null
