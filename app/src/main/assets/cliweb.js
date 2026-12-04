@@ -126,7 +126,7 @@ function prune(cli) {
 }
 function cliwRun(args) { return new Promise(r => cp.execFile(CLIW, args, { env: Object.assign({}, process.env, { CLIW_REAL_HOME: HOME }), timeout: 20000 }, (e, o, er) => r(strip(String(o || '') + String(er || ''))))); }
 
-const VER = 8; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
+const VER = 9; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
 http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/ver') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(String(VER)); }
   if (!auth(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="cli"' }); return res.end(); }
@@ -179,7 +179,7 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 </style></head><body>
 <header><select id="cli"></select><span class="pill" id="acc"></span><span class="sp"></span>
 <button class="btn" id="login">＋ লগইন</button><button class="btn" id="clr" title="নতুন চ্যাট">🗑</button></header>
-<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৮)</div></div>
+<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৯)</div></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
 window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};

@@ -81,3 +81,10 @@
 - AntiGem (Santoshkurmi/antigem, GPL-3) পড়ে শেখা: Claude Code-এর লগইন TUI-তে নয়, `claude -p --input-format stream-json --output-format stream-json` কন্ট্রোল প্রোটোকলে — `initialize` → `claude_authenticate {loginWithClaudeAi}` → manualUrl/automaticUrl → `claude_oauth_callback {authorizationCode,state}` → `claude_oauth_wait_for_completion` (agy_ide_bridge/pkg/claude/account.go)। Claude-র লগইন এখনো আমাদের এখানে TUI-ভিত্তিক (cliw add) — এটাই পরের কাজ।
 - অটো-হিল (সংস্করণ ৭-এর পর): অ্যাপ আপডেট হলেও Termux-এ পুরনো cliweb চলতে পারে (শুধু CLI বাটন চাপলে নতুনটা ওঠে)। এখন চ্যাট-পাতা (127.0.0.1:7690) লোড হলে MainActivity.healStaleCliServer /ver দেখে; WEB_VER না মিললে ওই CLI-র "চালু" কমান্ড নিজে চালায় (cliw web পুরনো সার্ভার pkill করে নতুন তোলে, ব্রাউজারে ফেরে)। ২ মিনিটে একবারের বেশি নয়। ফোনে পরীক্ষা বাকি।
 - সংস্করণ ৮: Gemini লগইনে ফোনে লিংক আসছিল না (কনটেইনারে আসে)। ফোনের কারণ অজানা, তাই: GEMINI_CLI_NO_RELAUNCH=true, ১২ সেকেন্ডে লিংক না এলে Enter, CLI-র কাঁচা আউটপুট ROOT/login.log-এ (GET /api/loginlog, বেসিক-অথ), ২৫ সেকেন্ডে লিংক না এলে চ্যাটে সেই আউটপুট দেখায়। অ্যাপ চালু থাকলে /ver ৮ না হলে সার্ভার নিজে নতুন করে ওঠে (healStaleCliServer)।
+
+## ব্রাউজার MCP — CLI এজেন্টের ব্রাউজার-নিয়ন্ত্রণ (ফোনে পরীক্ষা বাকি)
+- McpHttp.kt (প্রোটোকল, Android ছাড়া) + BrowserMcp.kt (১৩টা টুল) + assets/browser-mcp/page-agent.js (AntiGem, GPL-3.0; licenses/)।
+- 127.0.0.1:7691/mcp, Bearer = অ্যাপের webpw; Origin থাকলে বাতিল। CLI বাটন একবার চাপলে চালু (pref mcp_on)।
+- cliw.sh mcpsetup: টোকেন ~/.tb/cli/mcp.token; প্রতি অ্যাকাউন্টে CLI-র নিজের `mcp add`।
+- এজেন্টের নাগালের বাইরে: ইনকগনিটো, হোম, হাব, কমান্ড-ট্যাব, CLI চ্যাট-পাতা।
+- বাকি: alert/confirm-এর উত্তর, ফাইল-আপলোড, Gemini-লিংক সমস্যা ফোনে যাচাই।

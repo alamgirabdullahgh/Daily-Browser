@@ -71,6 +71,18 @@ class MainActivity : Activity() {
 
     private val tabs = mutableListOf<Tab>()
     private var cur: Tab? = null
+    private var mcp: BrowserMcp? = null   // CLI এজেন্টদের ব্রাউজার-নিয়ন্ত্রণ (127.0.0.1:7691); CLI বাটন একবার চাপলে চালু থাকে
+    private fun startMcp() {
+        if (mcp != null) return
+        val pw = webPw()
+        mcp = BrowserMcp(this, object : BrowserMcp.Host {
+            override fun tabs(): List<Tab> = this@MainActivity.tabs.toList()
+            override fun current(): Tab? = cur
+            override fun open(url: String): Tab = newTab(url)
+            override fun show(t: Tab) = select(t)
+            override fun close(t: Tab) = closeTab(t)
+        }) { pw }.also { it.start() }
+    }
     private var desktop = false
     private lateinit var content: FrameLayout
     private lateinit var address: EditText
@@ -175,6 +187,7 @@ class MainActivity : Activity() {
         autoSwitch = Store.prefs(this).getBoolean("autoswitch", true)
         Sites.ensureReserve(this)            // রিজার্ভ ওয়ার্কস্পেস (তালিকার উপরে, অটো সুইচের বাইরে)
         RemoteRules.load(this); RemoteRules.refresh(this, true)   // রিপোর অটো-ক্লিক নিয়ম
+        if (Store.prefs(this).getBoolean("mcp_on", false)) startMcp()
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
         val bar = LinearLayout(this).apply {
@@ -549,6 +562,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        mcp?.stop(); mcp = null
         try { netCb?.let { getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(it) } } catch (_: Exception) {}
         flushCookies()
         tabs.forEach { it.web.destroy() }
@@ -1231,6 +1245,7 @@ class MainActivity : Activity() {
         }
         val cliPort = CliAgents.webPort(cmd.id)
         val run = if (cmd.id == "d12" || cliPort != null) cmd.copy(script = cmd.script.replace("@@WEBPW@@", webPw())) else cmd
+        if (cliPort != null) { Store.prefs(this).edit().putBoolean("mcp_on", true).apply(); startMcp() }
         val (job, err) = Runner.run(this, run)
         if (err == null && cmd.id == "d12") waitWebTerm()
         if (err == null && cliPort != null) waitWebTerm(cliPort, CliAgents.webPath(cmd.id), CliAgents.WEB_VER)   // CLI বাটন: টার্মিনাল চালু হলে ব্রাউজারের ট্যাবে খোলে

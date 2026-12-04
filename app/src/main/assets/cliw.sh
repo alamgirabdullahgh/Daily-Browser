@@ -21,10 +21,10 @@ setcli() {
   CLI="$1"
   case "$CLI" in
     gemini)  PKG=@google/gemini-cli;     BIN=gemini;  HL=(-p);       IA=(-i);   LOGIN=();;
-    claude)  PKG=@anthropic-ai/claude-code; BIN=claude; HL=(-p);     IA=();     LOGIN=();;
-    codex)   PKG=@openai/codex;          BIN=codex;   HL=(exec);     IA=();     LOGIN=(login);;
+    claude)  PKG=@anthropic-ai/claude-code; BIN=claude; HL=(--allowedTools=mcp__daily-browser -p);     IA=();     LOGIN=();;
+    codex)   PKG=@openai/codex;          BIN=codex;   HL=(exec --skip-git-repo-check);     IA=();     LOGIN=(login);;
     qwen)    PKG=@qwen-code/qwen-code;   BIN=qwen;    HL=(-p);       IA=(-i);   LOGIN=();;
-    copilot) PKG=@github/copilot;        BIN=copilot; HL=(-p);       IA=(-);    LOGIN=(login);;
+    copilot) PKG=@github/copilot;        BIN=copilot; HL=(--allow-tool=daily-browser -p);       IA=(-);    LOGIN=(login);;
     *) die "অচেনা CLI: $CLI (gemini claude codex qwen copilot)";;
   esac
 }
@@ -42,6 +42,28 @@ binlaunch() { local f; f=$(command -v "$BIN"); if [ -f "$f" ] && head -n1 "$f" 2
 runbin() { local BL; read -ra BL <<<"$(binlaunch)"; if [ "$CLI" = gemini ]; then export GOOGLE_GENAI_USE_GCA=true; fi; "${BL[@]}" "$@"; }
 
 pdir()  { echo "$ROOT/p/$CLI/$1"; }
+
+# ---- ব্রাউজার-নিয়ন্ত্রণ (অ্যাপের MCP সার্ভার): প্রতিটি অ্যাকাউন্টের কনফিগে একবার বসে; টোকেন বদলালে আবার ----
+MCP_URL="http://127.0.0.1:7691/mcp"
+mcpsetup() {
+  local d="$1" t; t=$(cat "$ROOT/mcp.token" 2>/dev/null); [ -n "$t" ] || return 0
+  export DAILY_MCP_TOKEN="$t"
+  [ "$(cat "$d/.daily-mcp" 2>/dev/null)" = "1 $t" ] && return 0
+  local h="Authorization: Bearer $t" ok=1
+  case "$CLI" in
+    gemini|qwen) HOME="$d" runbin mcp remove -s user daily-browser >/dev/null 2>&1
+                 HOME="$d" runbin mcp add -s user -t http --trust -H "$h" daily-browser "$MCP_URL" >/dev/null 2>&1 || ok=0;;
+    claude)      HOME="$d" runbin mcp remove -s user daily-browser >/dev/null 2>&1
+                 HOME="$d" runbin mcp add -s user --transport http daily-browser "$MCP_URL" --header "$h" >/dev/null 2>&1 || ok=0;;
+    copilot)     HOME="$d" runbin mcp remove daily-browser >/dev/null 2>&1
+                 HOME="$d" runbin mcp add --transport http --header "$h" daily-browser "$MCP_URL" >/dev/null 2>&1 || ok=0;;
+    codex)       HOME="$d" runbin mcp remove daily-browser >/dev/null 2>&1
+                 HOME="$d" runbin mcp add daily-browser --url "$MCP_URL" --bearer-token-env-var DAILY_MCP_TOKEN >/dev/null 2>&1 || ok=0
+                 # exec মোডে অনুমতি চাইতে পারে না, তাই শুধু এই সার্ভারের টুল আগে থেকে অনুমোদিত
+                 [ "$ok" = 1 ] && sed -i '/^\[mcp_servers\.daily-browser\]/a default_tools_approval_mode = "approve"' "$d/.codex/config.toml";;
+  esac
+  if [ "$ok" = 1 ]; then ( umask 077; echo "1 $t" > "$d/.daily-mcp" ); else echo "(ব্রাউজার-নিয়ন্ত্রণ এই CLI-তে বসানো যায়নি)" >&2; fi
+}
 ordf()  { echo "$ROOT/order.$CLI"; }
 names() { [ -f "$(ordf)" ] && grep -v '^$' "$(ordf)" | while read -r n; do [ -d "$(pdir "$n")" ] && echo "$n"; done; }
 coolf() { echo "$ROOT/cool/$CLI.$1"; }
@@ -113,6 +135,7 @@ cmd_task() {
   cd "$(proj)" || true
   while n=$(pick); do
     echo "▸ অ্যাকাউন্ট '$n' দিয়ে চলছে"
+    mcpsetup "$(pdir "$n")"
     HOME="$(pdir "$n")" runbin "${HL[@]}" "$prompt" 2>&1 | tee "$tmp"; rc=${PIPESTATUS[0]}
     if [ "$rc" -ne 0 ] && sed 's/\x1b\[[0-9;?]*[ -\/]*[@-~]//g' "$tmp" | grep -qiE "$(limre)"; then
       mark_limit "$n"; SKIP="$SKIP $n"; echo "↻ পরের অ্যাকাউন্টে যাচ্ছি…"; continue
@@ -135,6 +158,7 @@ cmd_run() {
     if [ "$first" -eq 0 ] && [ "${#IA[@]}" -gt 0 ] && [ "${IA[0]}" != "-" ]; then args=("${IA[@]}" "$HANDOFF")
     elif [ "$first" -eq 0 ] && [ "${IA[0]:-}" = "-" ]; then args=(); fi
     echo "▸ অ্যাকাউন্ট '$n' ($CLI)"
+    mcpsetup "$(pdir "$n")"
     if ! command -v script >/dev/null 2>&1; then
       HOME="$(pdir "$n")" runbin "${args[@]}"; rc=$?; rm -f "$log"; return "$rc"
     fi
@@ -164,6 +188,7 @@ cmd_web() {
   local mode="$1" cli="$2" port="$3" pw="$4"
   [ -n "$pw" ] || die "পাসওয়ার্ড নেই"
   setcli "$cli"
+  ( umask 077; printf '%s\n' "$pw" > "$ROOT/mcp.token" )
   termux-wake-lock 2>/dev/null
   command -v node >/dev/null 2>&1 || { echo "▸ Node.js ইনস্টল"; pkg install -y nodejs || die "Node.js ইনস্টল হয়নি"; }
   command -v script >/dev/null 2>&1 || { echo "▸ util-linux (script) ইনস্টল"; pkg install -y util-linux || die "util-linux ইনস্টল হয়নি"; }
