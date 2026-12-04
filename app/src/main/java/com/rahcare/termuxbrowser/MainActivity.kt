@@ -687,6 +687,7 @@ class MainActivity : Activity() {
                 if (t.deskReport && u.startsWith("http")) { t.deskReport = false; reportDesk(t) }
                 // সাইটভেদে অটো-ক্লিক (যেমন claude.ai-এর অনুমতি-কার্ড) — সব AutoClick.kt-তে; স্ক্রিপ্ট নিজেই হোস্ট যাচাই করে
                 if (clickOn()) AutoClick.pageJs(u)?.let { js -> v.evaluateJavascript(js, null) }
+                healStaleCliServer(u)
                 if (CliLogin.onPage(this@MainActivity, u, v, webPw()) { m -> Toast.makeText(this@MainActivity, m, Toast.LENGTH_LONG).show() }) {
                     // Google কোড-পাতা থেকে কোড CLI-তে গেছে — চ্যাট-ট্যাবে ফেরা
                     tabs.firstOrNull { it.url.startsWith("http://127.0.0.1:${CliAgents.WEB_PORT}/") }?.let { select(it) }
@@ -1007,6 +1008,30 @@ class MainActivity : Activity() {
     }
 
     /** ttyd চালু হলে (পোর্ট ৭৬৮১ খুললে) নতুন ট্যাবে টার্মিনাল খোলে */
+    // চ্যাট-পাতা (127.0.0.1:৭৬৯০) খুললে /ver মিলিয়ে দেখে; পুরনো সার্ভার চলতে থাকলে অ্যাপ নিজেই সেই CLI-র "চালু" কমান্ড আবার চালায় (cliw পুরনো সার্ভার মেরে নতুনটা তোলে ও ব্রাউজারে ফেরে)
+    private var healAt = 0L
+    private fun healStaleCliServer(u: String) {
+        val base = "http://127.0.0.1:${CliAgents.WEB_PORT}/"
+        if (!u.startsWith(base)) return
+        val now = System.currentTimeMillis()
+        if (now - healAt < 120_000L) return
+        val cli = u.substringAfter("#", "gemini").substringBefore("+").ifEmpty { "gemini" }
+        Thread {
+            val cur = try {
+                val c = java.net.URL(base + "ver").openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 800; c.readTimeout = 1200
+                try { if (c.responseCode == 200) c.inputStream.bufferedReader().readText().trim() else "" } finally { c.disconnect() }
+            } catch (_: Exception) { return@Thread }
+            if (cur == CliAgents.WEB_VER.toString()) return@Thread
+            runOnUiThread {
+                if (System.currentTimeMillis() - healAt < 120_000L) return@runOnUiThread
+                healAt = System.currentTimeMillis()
+                Toast.makeText(this, "চ্যাট-সার্ভার পুরনো (সংস্করণ ${cur.ifEmpty { "৬-এর আগের" }}) — নতুন করে চালু করছি…", Toast.LENGTH_LONG).show()
+                runById("cli_${cli}_run")
+            }
+        }.start()
+    }
+
     private fun waitWebTerm(port: Int = 7681, path: String = "/", ver: Int? = null) {
         Thread {
             var up = false
