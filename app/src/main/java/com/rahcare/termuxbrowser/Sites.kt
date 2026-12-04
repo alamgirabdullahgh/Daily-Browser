@@ -139,7 +139,15 @@ return ''}catch(e){return ''}})()"""
     const val LIMIT_DEBUG_JS = "(function(){try{" + SCAN + "return 'ফল: '+(r.hit||'(কিছু শনাক্ত হয়নি)')+'\\n---\\n'+r.lines.slice(-10).join('\\n')}catch(e){return 'ERR '+e}})()"
 
     /** চলতি চ্যাটের শেষ অংশের লেখা (main অংশ, না পেলে পুরো পাতা) */
-    const val EXTRACT_JS = """(function(){try{var r=document.querySelector('main')||document.body;var t=(r.innerText||'').replace(/\n{3,}/g,'\n\n').trim();return t.slice(-6000)}catch(e){return ''}})()"""
+    const val EXTRACT_JS = """(function(){var d=[];var best='';try{var cl=function(s){return (s||'').replace(/\n{3,}/g,'\n\n').trim()};var take=function(n,s){s=cl(s);d.push(n+':'+s.length);if(best.length<60&&s.length>best.length)best=s};var m=document.querySelector('main')||document.querySelector('[role="main"]');if(m)take('main',m.innerText);if(document.body)take('body',document.body.innerText);if(best.length<60){var tc=m||document.body;if(tc)take('tc',tc.textContent)}if(best.length<60){var els=document.querySelectorAll('div,section,article');var big=null,bs=0;for(var i=0;i<els.length&&i<4000;i++){var e=els[i];if(e.scrollHeight>e.clientHeight+50){var L=(e.innerText||'').length;if(L>bs){bs=L;big=e}}}if(big)take('scroll',big.innerText)}if(best.length<60){var fr=document.querySelectorAll('iframe');d.push('iframes:'+fr.length);for(var j=0;j<fr.length;j++){try{var fd=fr[j].contentDocument;if(fd&&fd.body)take('if'+j,fd.body.innerText)}catch(x){d.push('if'+j+':x')}}}if(best.length<60){var al=document.querySelectorAll('*'),sh=0,tx=[];for(var k=0;k<al.length&&k<6000;k++){var sr=al[k].shadowRoot;if(sr){sh++;tx.push(sr.textContent||'')}}d.push('shadow:'+sh);if(tx.length)take('shadow',tx.join('\n'))}}catch(e){d.push('ERR '+e)}d.push('rs:'+document.readyState);d.push('path:'+location.pathname.slice(0,40));return JSON.stringify({t:best.slice(-6000),d:d.join(' ')})})()"""
+
+    /** EXTRACT_JS-এর ফল (JSON) থেকে (লেখা, রোগনির্ণয়-তথ্য); পার্স না হলে পুরনো ধরনের সাধারণ লেখা ধরে */
+    fun parseExtract(raw: String?): Pair<String, String> = try {
+        val o = JSONObject(unquote(raw)); o.optString("t") to o.optString("d")
+    } catch (_: Exception) { unquote(raw) to "parse-fail raw=" + (raw ?: "null").take(40) }
+
+    /** সংরক্ষণ/পাঠানোর আগে: গোপন লাইন বাদ + GitHub টোকেনের মতো লেখা ঢেকে দেওয়া */
+    fun cleanChat(chat: String): String = stripSecretLines(chat).replace(Regex("github_pat_[A-Za-z0-9_]+|ghp_[A-Za-z0-9]{20,}"), "***").trim()
 
     /** সুইচের পর চ্যাটের ঘরের আগে যদি প্ল্যান/স্বাগত পেজ আটকায়: "Use Claude for free"-জাতীয় বোতাম চাপে, না থাকলে ওপরের বাম তীর (←) চাপে।
      *  ফল: input (ঘর আছে, কিছু করেনি) / free / back / plans (পেজ আটকে, বোতাম মেলেনি) / none */
@@ -191,7 +199,7 @@ return ''}catch(e){return ''}})()"""
             cands.isNotEmpty() -> "\n[GitHub রিপো নির্দিষ্ট করা নেই। আমার সাম্প্রতিক পুশ-করা রিপো (নতুন থেকে পুরনো): ${cands.joinToString(", ")} — চ্যাটের কাজ যে রিপোর, সেটা এখান থেকে বেছে নিয়ে ক্লোন করো; মিল না পেলে আমাকে জিজ্ঞেস করো।]"
             else -> ""
         }
-        val body = stripSecretLines(chat).ifBlank { "[আগের চ্যাটের লেখা কপি করা যায়নি — আমার কাছ থেকে জেনে নাও কাজ কোথায় থেমেছিল।]" }
+        val body = cleanChat(chat).ifBlank { "[আগের চ্যাটের লেখা কপি করা যায়নি — আমার কাছ থেকে জেনে নাও কাজ কোথায় থেমেছিল।]" }
         val rules = if (repo.isNotBlank() || cands.isNotEmpty() || token.isNotBlank()) RULES_LINE else ""
         return "$head$gh$rules${tokenLine(token)}${loginLine(cred)}\n\n$body"
     }

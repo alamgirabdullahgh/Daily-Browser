@@ -54,6 +54,9 @@ class Tab(val web: WebView) {
     var lastUsed = System.currentTimeMillis()  // শেষ কখন এই ট্যাবে ছিলেন (অব্যবহৃত ট্যাব ঘুম পাড়ানোর জন্য)
     var busyUntil = 0L         // এই সময় পর্যন্ত ট্যাব "কাজে" ধরা হয় (এজেন্ট কাজ পাঠিয়েছে বা আপনি সদ্য ছেড়েছেন) — ঘুমাবে না
     var sleepUrl = ""          // খালি নয় মানে ট্যাব ঘুমাচ্ছে: ঠিকানা মনে আছে, WebView খালি; ট্যাবে ফিরলে আবার লোড
+    var lastChat = ""          // শেষ সফলভাবে পড়া চ্যাটের লেখা (হ্যান্ডঅফে লাইভ পড়া ব্যর্থ হলে ব্যাকআপ)
+    var lastChatUrl = ""       // ওই লেখা যে পাতার (ঠিকানার পথ), ভুল চ্যাটের লেখা না যাওয়ার জন্য
+    var lastChatAt = 0L
     var thumb: Bitmap? = null  // ট্যাব তালিকার ছোট প্রিভিউ
     var errUrl: String? = null // ত্রুটির পাতা দেখাচ্ছে হলে আসল ঠিকানা (নেট ফিরলে নিজে থেকে আবার খুলবে)
     var incognito = false      // ইনকগনিটো ট্যাব (সাময়িক আলাদা প্রোফাইল, ইতিহাস নেই)
@@ -1653,6 +1656,12 @@ class MainActivity : Activity() {
             // কোনো ত্রুটি হলেও নিজেকে আবার নির্ধারণ করে — নইলে একবার ব্যর্থ হলে ওয়াচার চিরতরে থেমে যেত
             try {
                 val t = cur
+                // চ্যাটের লেখার ব্যাকআপ: সামনের ও কাজে-থাকা ওয়ার্কস্পেস ট্যাবের চ্যাট ৪৫ সেকেন্ডে একবার সংরক্ষণ (লিমিটে হ্যান্ডঅফের সময় লাইভ পড়া ব্যর্থ হলে এটাই যাবে)
+                val nowS = System.currentTimeMillis()
+                if (overlay == null && nowS - lastSnapAt > 45000L) {
+                    lastSnapAt = nowS
+                    tabs.filter { it.site != null && it.sleepUrl.isEmpty() && (it === t || nowS < it.busyUntil) }.forEach { snapChat(it) }
+                }
                 if (t != null && t.site != null && overlay == null) detectEmail(t, t.site!!, false)
                 // নেট ধীর হয়ে সাইট "Checking for a response…" দেখিয়ে আটকে গেলে নিজে সারায়: আগে নরম চেষ্টা, না হলে চ্যাট রিলোড
                 if (t != null && t.jobKey == null && !t.isHome && t.url.startsWith("http") && overlay == null && gcTab == null) checkStuck(t)
@@ -2150,6 +2159,58 @@ class MainActivity : Activity() {
             .setNegativeButton("বাতিল", null).show()
     }
 
+    private var lastSnapAt = 0L
+
+    private fun chatPath(u: String?): String = try { Uri.parse(u ?: "").path.orEmpty() } catch (_: Exception) { "" }
+
+    /** চ্যাটের লেখা পড়ে ট্যাবে (ও ডিস্কে, গোপন-মুক্ত করে) রাখে; ৬০ অক্ষরের কম হলে (খালি/লোডিং পাতা) আগের ভালো ব্যাকআপ রেখে দেয় */
+    private fun snapChat(t: Tab) {
+        val u = t.web.url ?: return
+        if (t.site == null || t.sleepUrl.isNotEmpty() || t.isHome || !u.startsWith("http")) return
+        try {
+            t.web.evaluateJavascript(Sites.EXTRACT_JS) { raw ->
+                val c = Sites.cleanChat(Sites.parseExtract(raw).first)
+                if (c.length >= 60) {
+                    t.lastChat = c; t.lastChatUrl = chatPath(u); t.lastChatAt = System.currentTimeMillis()
+                    try { Store.prefs(this).edit().putString("lastchat_" + t.site, JSONObject().put("t", c).put("u", t.lastChatUrl).put("at", t.lastChatAt).toString()).apply() } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    /** এই ট্যাবের এই পাতার (একই ঠিকানার পথ) ১২ ঘণ্টার মধ্যের ব্যাকআপ চ্যাট; ট্যাবের স্মৃতিতে না থাকলে ডিস্ক থেকে; নইলে খালি */
+    private fun cachedChat(t: Tab, url: String?): String {
+        val p = chatPath(url); val now = System.currentTimeMillis()
+        if (p.isNotEmpty() && t.lastChat.isNotEmpty() && t.lastChatUrl == p && now - t.lastChatAt < 12 * 3600000L) return t.lastChat
+        try {
+            val o = JSONObject(Store.prefs(this).getString("lastchat_" + t.site, null) ?: return "")
+            if (p.isNotEmpty() && o.optString("u") == p && now - o.optLong("at") < 12 * 3600000L) return o.optString("t")
+        } catch (_: Exception) {}
+        return ""
+    }
+
+    /** চ্যাটের লেখা তোলে: ১) লাইভ পাতা থেকে, ৬০ অক্ষরের কম এলে ১.৫ সেকেন্ড পর পর আরও ৩ বার ২) তবু না পেলে (বা ট্যাব ঘুমন্ত হলে) সংরক্ষিত ব্যাকআপ।
+     *  cb(লেখা, কারণ/তথ্য) — লেখা খালি হলে কারণ দেখে ঠিক কেন ব্যর্থ হলো বোঝা যায় */
+    private fun extractChat(t: Tab, attempt: Int = 0, cb: (String, String) -> Unit) {
+        if (t.sleepUrl.isNotEmpty()) { val k = cachedChat(t, t.sleepUrl); cb(k, if (k.isEmpty()) "ট্যাব ঘুমন্ত, ব্যাকআপও নেই" else "ট্যাব ঘুমন্ত, ব্যাকআপ থেকে"); return }
+        val liveUrl = t.web.url
+        try {
+            t.web.evaluateJavascript(Sites.EXTRACT_JS) { raw ->
+                val (txt, d) = Sites.parseExtract(raw)
+                val c = Sites.cleanChat(txt)
+                if (c.length >= 60) {
+                    t.lastChat = c; t.lastChatUrl = chatPath(liveUrl); t.lastChatAt = System.currentTimeMillis()
+                    cb(c, d)
+                } else if (attempt < 3 && tabs.contains(t)) {
+                    handler.postDelayed({ extractChat(t, attempt + 1, cb) }, 1500L)
+                } else {
+                    val k = cachedChat(t, liveUrl)
+                    if (k.length > c.length) cb(k, "লাইভ পড়া ব্যর্থ, ব্যাকআপ থেকে | " + d) else cb(c, "চেষ্টা " + (attempt + 1) + " বার | " + d)
+                }
+            }
+        } catch (e: Exception) { cb(cachedChat(t, liveUrl), "evaluateJavascript ত্রুটি: " + e.message) }
+    }
+
     /** চলতি চ্যাটের শেষ অংশ ক্লিপবোর্ডে কপি করে অন্য ওয়ার্কস্পেসের নতুন চ্যাটে খুলে ইনপুট ঘরে বসায়।
      *  send=true (স্বয়ংক্রিয় সুইচ) হলে নিজেই পাঠিয়ে দেয়; হাতে বেছে নিলে শুধু বসায়, পাঠায় না। আগের ট্যাব খোলা থাকে */
     private fun handoff(from: Tab, to: Site, send: Boolean = false) {
@@ -2158,8 +2219,10 @@ class MainActivity : Activity() {
         val fromUrl = from.web.url ?: from.url
         val isCode = Sites.isCodeHandoff(fromUrl, to)
         val destUrl = Sites.handoffUrl(fromUrl, to)
-        from.web.evaluateJavascript(Sites.EXTRACT_JS) { raw ->
-            val chat = Sites.unquote(raw).trim()
+        extractChat(from) { chatRaw, why ->
+            val chat = chatRaw.trim()
+            Store.prefs(this).edit().putString("handoff_diag", java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()) + " | " + (if (chat.isBlank()) "ব্যর্থ" else "সফল " + chat.length + " অক্ষর") + " | " + why).apply()
+            if (chat.isBlank()) Toast.makeText(this, "চ্যাটের লেখা পড়া যায়নি — কারণ: " + why.take(160), Toast.LENGTH_LONG).show()
             fun deliver(repo: String, cands: List<String>) {
                 // সংরক্ষিত GitHub টোকেন শুধু তখনই যায় যখন কাজটা GitHub/Claude Code-সংক্রান্ত (রিপো জানা আছে বা চ্যাটে github আছে)
                 // টোকেন + GitHub ইমেইল/পাসওয়ার্ড (যা সংরক্ষিত আছে) প্রতিটি সুইচে সবসময় যায়: চ্যাট GitHub-সংক্রান্ত মনে হোক বা না হোক, চ্যাটের লেখা না পাওয়া গেলেও
@@ -2815,6 +2878,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         if (gcTab != null) m.menu.add(0, 43, 0, "⛔ GitHub অটো-কানেক্ট এখনই থামান")
         m.menu.add(0, 18, 8, if (GitCred.has(this)) "🔗 GitHub অটো-কানেক্ট: " + (if (gcAuto()) "চালু" else "বন্ধ") else "🔗 GitHub অটো-কানেক্ট (ইমেইল/পাসওয়ার্ড)")
         m.menu.add(0, 10, 7, "⚡ লিমিটে স্বয়ংক্রিয় সুইচ").apply { isCheckable = true; isChecked = autoSwitch }
+        m.menu.add(0, 46, 8, "🩺 শেষ চ্যাট-কপির রিপোর্ট (কেন ব্যর্থ)")
         m.menu.add(0, 13, 8, "🔗 ডিফল্ট GitHub রিপো (Claude Code)")
         m.menu.add(0, 16, 8, if (Secret.has(this)) "🔑 GitHub টোকেন: সেট আছে (বদল/মুছুন)" else "🔑 GitHub টোকেন (হ্যান্ডঅফে সাথে যাবে)")
         m.menu.add(0, 40, 9, "🐙 GitHub লগইন মুছুন (এই ওয়ার্কস্পেস/ট্যাব)")
@@ -2852,6 +2916,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                 30 -> try { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
                 8 -> startUpdate()
                 9 -> cur?.let { t -> pickHandoff(t) }
+                46 -> AlertDialog.Builder(this).setTitle("শেষ চ্যাট-কপির রিপোর্ট").setMessage(Store.prefs(this).getString("handoff_diag", null) ?: "এখনো কোনো হ্যান্ডঅফ হয়নি").setPositiveButton("ঠিক আছে", null).show()
                 14 -> cur?.let { t -> t.web.evaluateJavascript(Sites.LIMIT_DEBUG_JS) { raw ->
                     AlertDialog.Builder(this).setTitle("লিমিট শনাক্তকরণ").setMessage(Sites.unquote(raw).ifBlank { "উত্তর পাওয়া যায়নি" }).setPositiveButton("ঠিক আছে", null).show() } }
                 11 -> cur?.let { t -> makeWorkspace(t) }
