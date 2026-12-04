@@ -612,6 +612,7 @@ class MainActivity : Activity() {
         val t = Tab(w)
         w.addJavascriptInterface(blobBridge, "DailyDl")
         w.addJavascriptInterface(MacroBridge(this), "DailyMacro"); Macro.host = macroHost   // অটো-রেকর্ডার
+        w.addJavascriptInterface(CliBridge(this) { w.url?.startsWith("http://127.0.0.1:${CliAgents.WEB_PORT}/") == true }, "DailyCli")   // CLI চ্যাট-পাতার লগইন (শুধু ওই পাতায় সক্রিয়)
         if (url != null && url.startsWith(AGENT)) w.addJavascriptInterface(VoiceBridge(this, { w.url?.startsWith(AGENT) == true }, { js -> w.evaluateJavascript(js, null) }), "DailyVoice")
         t.site = siteOk
         t.profileName = incName
@@ -686,6 +687,7 @@ class MainActivity : Activity() {
                 if (t.deskReport && u.startsWith("http")) { t.deskReport = false; reportDesk(t) }
                 // সাইটভেদে অটো-ক্লিক (যেমন claude.ai-এর অনুমতি-কার্ড) — সব AutoClick.kt-তে; স্ক্রিপ্ট নিজেই হোস্ট যাচাই করে
                 if (clickOn()) AutoClick.pageJs(u)?.let { js -> v.evaluateJavascript(js, null) }
+                CliLogin.onPage(this@MainActivity, u, v) { m -> Toast.makeText(this@MainActivity, m, Toast.LENGTH_LONG).show() }
                 AutoLogin.onPage(this@MainActivity, t.site, u, v) { m -> Toast.makeText(this@MainActivity, m, Toast.LENGTH_LONG).show() }
                 // ওয়ার্কস্পেস-ট্যাবে Google সাইন-ইনের ধাপ (Sign in to Vids / Cancel / Skip) অটো-ক্লিক; Vids-এর "computer-এ যান" পেজে শুধু এই ট্যাবে ডেস্কটপ
                 if (clickOn()) AutoClick.workspaceJs(u)?.let { js ->

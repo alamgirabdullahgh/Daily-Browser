@@ -17,7 +17,7 @@ function accounts(cli) {
   const now = Date.now() / 1000;
   return names.filter(n => fs.existsSync(path.join(ROOT, 'p', cli, n))).map(n => {
     let u = 0; try { u = parseInt(fs.readFileSync(path.join(ROOT, 'cool', cli + '.' + n), 'utf8'), 10) || 0; } catch (_) {}
-    return { name: n, ready: u <= now, waitMin: u > now ? Math.ceil((u - now) / 60) : 0 };
+    return { name: n, ready: u <= now, waitMin: u > now ? Math.ceil((u - now) / 60) : 0, ok: credFound(path.join(ROOT, 'p', cli, n), 0) };
   });
 }
 function state() {
@@ -64,12 +64,12 @@ function freeName(cli) {
 function credFound(dir, since) {
   const rx = /^(oauth_creds|credentials|\.credentials|auth|hosts|apps|config)\.json$/;
   const walk = (d, depth) => {
-    let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return false; }
-    for (const e of es) {
-      if (e.name === 'node_modules' || e.name === 'cache') continue;
-      const f = path.join(d, e.name);
-      if (e.isFile() || e.isSymbolicLink()) { if (rx.test(e.name)) { try { if (fs.statSync(f).mtimeMs >= since - 1000) return true; } catch (_) {} } }
-      else if (e.isDirectory() && depth < 3 && walk(f, depth + 1)) return true;
+    let es = []; try { es = fs.readdirSync(d); } catch (_) { return false; }
+    for (const name of es) {
+      if (name === 'node_modules' || name === 'cache') continue;
+      const f = path.join(d, name); let st; try { st = fs.statSync(f); } catch (_) { continue; }
+      if (st.isFile()) { if (rx.test(name) && st.mtimeMs >= since - 1000) return true; }
+      else if (st.isDirectory() && depth < 3 && walk(f, depth + 1)) return true;
     }
     return false;
   };
@@ -113,9 +113,17 @@ async function input(req, res) {
   if (b.finish) l.finish(); else l.w(String(b.text || '') + '\r');
   res.writeHead(200); res.end('ok');
 }
+function prune(cli) {
+  let ord = []; try { ord = fs.readFileSync(path.join(ROOT, 'order.' + cli), 'utf8').split('\n').filter(Boolean); } catch (_) {}
+  const keep = ord.filter(n => credFound(path.join(ROOT, 'p', cli, n), 0));
+  for (const n of ord) if (!keep.includes(n)) { try { fs.rmSync(path.join(ROOT, 'p', cli, n), { recursive: true, force: true }); } catch (_) {} }
+  try { fs.writeFileSync(path.join(ROOT, 'order.' + cli), keep.join('\n') + (keep.length ? '\n' : '')); } catch (_) {}
+  let dirs = []; try { dirs = fs.readdirSync(path.join(ROOT, 'p', cli)); } catch (_) {}
+  for (const d of dirs) if (!keep.includes(d) && !credFound(path.join(ROOT, 'p', cli, d), 0)) { try { fs.rmSync(path.join(ROOT, 'p', cli, d), { recursive: true, force: true }); } catch (_) {} }
+}
 function cliwRun(args) { return new Promise(r => cp.execFile(CLIW, args, { env: Object.assign({}, process.env, { CLIW_REAL_HOME: HOME }), timeout: 20000 }, (e, o, er) => r(strip(String(o || '') + String(er || ''))))); }
 
-const VER = 5; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
+const VER = 6; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
 http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/ver') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(String(VER)); }
   if (!auth(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="cli"' }); return res.end(); }
@@ -127,6 +135,7 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && u === '/api/login') return login(req, res);
     if (req.method === 'POST' && u === '/api/input') return input(req, res);
     if (req.method === 'POST' && u === '/api/rm') { const b = await body(req); if (CLIS[b.cli] && /^[\w.-]+$/.test(b.name || '')) await cliwRun(['rm', b.cli, b.name]); res.writeHead(200); return res.end('ok'); }
+    if (req.method === 'POST' && u === '/api/prune') { const b = await body(req); if (CLIS[b.cli]) prune(b.cli); res.writeHead(200); return res.end('ok'); }
     if (req.method === 'POST' && u === '/api/reset') { const b = await body(req); if (CLIS[b.cli]) await cliwRun(['reset', b.cli]); res.writeHead(200); return res.end('ok'); }
     res.writeHead(404); res.end();
   } catch (e) { try { res.writeHead(500); res.end(String(e)); } catch (_) {} }
@@ -139,10 +148,12 @@ const HTML = `<!doctype html><html lang="bn"><head><meta charset="utf-8">
 @media(prefers-color-scheme:dark){:root{--bg:#262624;--fg:#ececec;--mut:#9a9a96;--me:#3a3a37;--card:#30302e;--line:#434340;--acc:#e07a5a;--ok:#6fbf73}}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,"Noto Sans Bengali",sans-serif;display:flex;flex-direction:column}
-header{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
 select,button,textarea{font:inherit;color:inherit}
 select{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 8px;max-width:48%}
 .sp{flex:1}.pill{font-size:12px;color:var(--mut);white-space:nowrap}
+#acc{order:9;flex:1 0 100%;overflow-x:auto;padding:0 2px}#acc .btn{padding:2px 8px;font-size:12px;margin-left:6px}
+.row input{min-width:0}.chip{display:inline-block;margin:4px 6px 0 0}
 .btn{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 #chat{flex:1;overflow-y:auto;padding:12px 12px 4px;scroll-behavior:smooth}
@@ -163,7 +174,7 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 </style></head><body>
 <header><select id="cli"></select><span class="pill" id="acc"></span><span class="sp"></span>
 <button class="btn" id="login">＋ লগইন</button><button class="btn" id="clr" title="নতুন চ্যাট">🗑</button></header>
-<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৫)</div></div>
+<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৬)</div></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
 window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};
@@ -179,45 +190,74 @@ function fmt(t){const parts=t.split(/\`\`\`/);return parts.map((p,i)=>{if(i%2){r
 function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':'a');d.innerHTML=fmt(text);$('#chat').appendChild(d);scroll();return d}
 function scroll(){const c=$('#chat');c.scrollTop=c.scrollHeight}
 function render(){const c=cur();H[c]=H[c]||load(c);$('#chat').innerHTML='';
- if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৫</small></div>';
+ if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৬</small></div>';
  H[c].forEach(m=>add(m.role,m.text));hdr()}
-function hdr(){const k=S&&S.clis[cur()];if(!k)return;const a=k.accounts;$('#acc').textContent=a.length?a.map(x=>x.name+(x.ready?' ✓':' ⏳'+x.waitMin+'মি')).join(' · '):'অ্যাকাউন্ট নেই'}
+const okn=c=>S.clis[c].accounts.filter(x=>x.ok).length;
+let pruneArm=false;
+function hdr(){const k=S&&S.clis[cur()];if(!k)return;const a=k.accounts,bad=a.filter(x=>!x.ok).length,box=$('#acc');
+ box.innerHTML=(a.length?a.map(x=>esc(x.name)+(!x.ok?' ⚠':x.ready?' ✓':' ⏳'+x.waitMin+'মি')).join(' · '):'অ্যাকাউন্ট নেই')+(bad?'<button class="btn" id="prune">'+(pruneArm?'নিশ্চিত? আবার চাপুন':'🧹 ফাঁকা '+bad+'টি মুছুন')+'</button>':'');
+ const pb=$('#prune');if(pb)pb.onclick=async()=>{if(!pruneArm){pruneArm=true;hdr();setTimeout(()=>{pruneArm=false;hdr()},5000);return}pruneArm=false;await fetch('/api/prune',{method:'POST',credentials:'include',body:JSON.stringify({cli:cur()})}).catch(()=>{});await refresh().catch(()=>{});render()}}
 async function refresh(){S=await (await fetch('/api/state',{credentials:'include'})).json();hdr()}
 async function init(){await refresh();const sel=$('#cli');sel.innerHTML=Object.keys(S.clis).map(k=>'<option value="'+k+'">'+S.clis[k].title+'</option>').join('');
  const h=(location.hash||'').replace('#','').split('+');if(S.clis[h[0]])sel.value=h[0];render();window.__ok=1;
- if(h[1]==='login'||(!S.clis[cur()].accounts.length))setTimeout(startLogin,300)}
-$('#cli').onchange=()=>{render();if(!S.clis[cur()].accounts.length)startLogin()};
+ if(h[1]==='login'||(!okn(cur())))setTimeout(startLogin,300)}
+$('#cli').onchange=()=>{render();if(!okn(cur()))startLogin()};
 async function ndjson(url,body,on){const r=await fetch(url,{method:'POST',credentials:'include',body:JSON.stringify(body)});const rd=r.body.getReader(),dc=new TextDecoder();let b='';
  for(;;){const x=await rd.read();if(x.done)break;b+=dc.decode(x.value,{stream:true});let i;while((i=b.indexOf('\\n'))>=0){const l=b.slice(0,i);b=b.slice(i+1);if(l)try{on(JSON.parse(l))}catch(e){}}}}
 async function sendMsg(){const t=$('#t').value.trim();if(!t||busy)return;const c=cur();
  if(LG){if(!LG.id)return;$('#t').value='';grow();add('user','•••• (কোড পাঠানো হয়েছে)');scroll();fetch('/api/input',{method:'POST',credentials:'include',body:JSON.stringify({id:LG.id,text:t})}).catch(()=>{});return}
- if(!S.clis[c].accounts.length){startLogin();return}
+ if(!okn(c)){startLogin();return}
  busy=true;$('#go').disabled=true;$('#t').value='';grow();
  const hist=(H[c]||[]).slice();H[c]=H[c]||[];H[c].push({role:'user',text:t});if(H[c].length===1)$('#chat').innerHTML='';add('user',t);
  const d=add('a','▸ চলছে…');let acc='';
  try{await ndjson('/api/send',{cli:c,text:t,history:hist},e=>{if(e.t==='out'){acc+=e.text;d.innerHTML=fmt(acc);scroll()}})}catch(e){acc+='\\n✗ সংযোগ কেটে গেছে'}
  const clean=acc.split('\\n').filter(l=>!/^[▸↻]/.test(l)).join('\\n').trim();
  H[c].push({role:'assistant',text:clean||acc.trim()});save(c);busy=false;$('#go').disabled=false;refresh()}
-let LG=null;
+let LG=null,LGO=null;
 function lgSet(){$('#t').placeholder=LG?'লগইনের কোড/উত্তর এখানে লিখুন…':'কিছু লিখুন…'}
-async function startLogin(){if(LG)return;const c=cur();
- const d=document.createElement('div');d.className='m a';
- d.innerHTML='<b>'+esc(S.clis[c].title)+' — নতুন অ্যাকাউন্টে লগইন</b>\\n<span class="st" id="lg1">শুরু হচ্ছে… (প্রথমবার ইনস্টলে কয়েক মিনিট লাগতে পারে)</span><div id="lk"></div><div class="row"><button class="btn" id="lfin">লগইন হয়ে গেছে ✓</button><button class="btn" id="lcan">বাদ</button></div>';
- $('#chat').appendChild(d);scroll();LG={id:null,d:d};lgSet();
+const BR=()=>window.DailyCli||null;
+function startLogin(){
+ if(LG||(LGO&&document.body.contains(LGO))){const e=LG?LG.d:LGO;e.scrollIntoView();e.style.outline='2px solid var(--acc)';setTimeout(()=>{e.style.outline=''},1200);return}
+ const c=cur(),d=document.createElement('div');d.className='m a';LGO=d;
+ d.innerHTML='<b>'+esc(S.clis[c].title)+' — লগইন</b><div class="st">কোন পদ্ধতিতে লগইন করবেন?</div>'+
+ '<div class="row"><button class="btn pri" id="lgg">🔵 Google দিয়ে লগইন</button></div><div id="lgs"></div>'+
+ '<div class="st" style="margin-top:10px">অথবা জিমেইল ও পাসওয়ার্ড দিয়ে:</div>'+
+ '<div class="row"><input id="lgem" type="email" autocomplete="off" placeholder="জিমেইল"></div>'+
+ '<div class="row"><input id="lgpw" type="password" autocomplete="off" placeholder="পাসওয়ার্ড"></div>'+
+ '<div class="row"><button class="btn pri" id="lgep">✉️ জিমেইল-পাসওয়ার্ড দিয়ে লগইন</button><button class="btn" id="lgx">বাদ</button></div><div class="st" id="lgnote"></div>';
+ $('#chat').appendChild(d);scroll();
+ const br=BR();let saved=[];try{saved=br?JSON.parse(br.emails()):[]}catch(e){}
+ const box=d.querySelector('#lgs');
+ if(saved.length){box.insertAdjacentHTML('beforeend','<div class="st" style="margin-top:6px">অ্যাপে সংরক্ষিত জিমেইল (চাপলে পাসওয়ার্ড নিজে বসবে):</div>');
+  saved.forEach(em=>{const b=document.createElement('button');b.className='btn chip';b.textContent='👤 '+em;b.onclick=()=>run(d,c,em);box.appendChild(b)})}
+ d.querySelector('#lgg').onclick=()=>run(d,c,'');
+ d.querySelector('#lgx').onclick=()=>d.remove();
+ d.querySelector('#lgep').onclick=()=>{const em=d.querySelector('#lgem').value.trim(),pw=d.querySelector('#lgpw').value,n=d.querySelector('#lgnote');
+  if(!/^[^@\\s]+@[^@\\s]+$/.test(em)||!pw){n.textContent='✗ সঠিক জিমেইল ও পাসওয়ার্ড লিখুন';return}
+  if(!br){n.textContent='✗ এটা Daily Browser অ্যাপের ভেতরে খুলতে হবে (পাসওয়ার্ড অ্যাপের নিরাপদ ভান্ডারে জমা হয়)';return}
+  let ok=false;try{ok=br.save(em,pw)}catch(e){}
+  d.querySelector('#lgpw').value='';if(!ok){n.textContent='✗ পাসওয়ার্ড জমা হয়নি';return}
+  run(d,c,em)}}
+async function run(d,c,email){
+ const br=BR();if(email&&br){try{br.arm(email)}catch(e){}}
+ d.innerHTML='<b>'+esc(S.clis[c].title)+' — লগইন'+(email?' ('+esc(email)+')':' (Google)')+'</b>\\n<span class="st" id="lg1">শুরু হচ্ছে… (প্রথমবার ইনস্টলে কয়েক মিনিট লাগতে পারে)</span><div id="lk"></div><div class="row"><button class="btn" id="lfin">লগইন হয়ে গেছে ✓</button><button class="btn" id="lcan">বাদ</button></div>';
+ LG={id:null,d:d};lgSet();scroll();
  const post=o=>fetch('/api/input',{method:'POST',credentials:'include',body:JSON.stringify(Object.assign({id:LG&&LG.id},o))}).catch(()=>{});
  d.querySelector('#lfin').onclick=()=>{post({finish:true});d.querySelector('#lg1').textContent='শেষ করা হচ্ছে…'};
  d.querySelector('#lcan').onclick=()=>{post({finish:true});d.querySelector('#lg1').textContent='বাদ দেওয়া হলো'};
- let ok=false,hint=false;
+ let ok=false,hint=false,last='';
+ const wd=setTimeout(()=>{if(!hint&&LG){const l=d.querySelector('#lg1');if(l)l.textContent='⏳ ২৫ সেকেন্ডেও লিংক আসেনি। ইনস্টল চলতে পারে; না হলে CLI ইনস্টল/নেটওয়ার্ক দেখুন। শেষ লেখা: '+last.slice(-200)}},25000);
  try{await ndjson('/api/login',{cli:c},e=>{
   if(e.t==='id'){LG.id=e.id}
-  else if(e.t==='out'){if(!ok)d.querySelector('#lg1').textContent=e.text.slice(-400)}
-  else if(e.t==='url'){const a=document.createElement('a');a.href=e.url;a.target='_blank';a.textContent='👉 লগইন লিংক খুলুন';d.querySelector('#lk').appendChild(a);
-   if(!hint){hint=true;d.querySelector('#lk').insertAdjacentHTML('afterbegin','<div class="st">১) লিংক চেপে লগইন করুন। ২) কোড দেখালে সেটা নিচের চ্যাট-ঘরেই লিখে পাঠান। লগইন হলে নিজেই শেষ হবে।</div>')}}
+  else if(e.t==='out'){last=e.text;if(!ok&&!hint)d.querySelector('#lg1').textContent=e.text.slice(-400)}
+  else if(e.t==='url'){hint=true;const a=document.createElement('a');a.href=e.url;a.target='_blank';a.textContent='👉 Google লগইন পাতা খুলুন';d.querySelector('#lk').appendChild(a);
+   d.querySelector('#lg1').textContent=email?'লিংকে চাপুন — Google-এর পাতায় জিমেইল-পাসওয়ার্ড নিজে বসবে। কোড দেখালে নিচের চ্যাট-ঘরে লিখে পাঠান।':'লিংকে চাপুন, Google-এ অ্যাকাউন্ট বেছে নিন। কোড দেখালে নিচের চ্যাট-ঘরে লিখে পাঠান। লগইন হলে নিজেই শেষ হবে।'}
   else if(e.t==='ok'){ok=true;d.querySelector('#lg1').textContent='✓ লগইন ধরা পড়েছে — শেষ করা হচ্ছে…'}
  })}catch(e){d.querySelector('#lg1').textContent='✗ সংযোগ কেটে গেছে: '+e.message}
+ clearTimeout(wd);if(br){try{br.disarm()}catch(e){}}
  LG=null;lgSet();await refresh().catch(()=>{});
- const n=S&&S.clis[c]?S.clis[c].accounts.length:0;
- d.querySelector('#lg1').textContent=ok||n?'✓ লগইন শেষ। অ্যাকাউন্ট: '+(S.clis[c].accounts.map(x=>x.name).join(', '))+' — এখন লিখতে পারেন।':'লগইন সম্পূর্ণ হয়নি। আবার ＋ লগইন চাপুন।';
+ const n=S&&S.clis[c]?okn(c):0;
+ d.querySelector('#lg1').textContent=ok||n?'✓ লগইন শেষ। চালু অ্যাকাউন্ট: '+S.clis[c].accounts.filter(x=>x.ok).map(x=>x.name).join(', ')+' — এখন লিখতে পারেন।':'লগইন সম্পূর্ণ হয়নি। আবার ＋ লগইন চাপুন।';
  d.querySelector('#lk').innerHTML='';const r=d.querySelector('.row');if(r)r.remove();scroll()}
 $('#login').onclick=startLogin;
 $('#clr').onclick=()=>{const c=cur();H[c]=[];save(c);render()};

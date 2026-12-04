@@ -102,6 +102,9 @@ return 'started'}catch(x){return 'err'}})(${JSONObject.quote(email)},${JSONObjec
     private val tries = HashMap<String, MutableList<Long>>()
     private val warned = HashSet<String>()
 
+    /** CLI লগইনের জন্য: accounts.google.com পাতায় ইমেইল/পাসওয়ার্ড/অনুমতি ধাপগুলো চালায় (CliLogin থেকে) */
+    fun runGoogle(c: Context, web: WebView, email: String) { web.evaluateJavascript(googleJs(email, Creds.get(c, email)), null) }
+
     /** ব্যবহারকারী/এজেন্ট স্পষ্ট করে লগইন চাইলে ওই ওয়ার্কস্পেসের আগের চেষ্টার গোনা ও সতর্কতা মুছে নতুন করে শুরু */
     fun reset(siteId: String) { tries.remove(siteId); warned.remove("lim$siteId"); warned.remove(siteId) }
 
