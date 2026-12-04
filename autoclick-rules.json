@@ -1,5 +1,21 @@
 {
-  "version": 1,
-  "profiles": {},
-  "hosts": {}
+  "version": 2,
+  "profiles": {
+    "claude": {
+      "fillSel": [
+        "div[data-testid=\"chat-input\"]",
+        "div[role=\"textbox\"][aria-label=\"Write your prompt to Claude\"]",
+        "div.ProseMirror[contenteditable=\"true\"]"
+      ],
+      "sendSel": [
+        "button[data-testid=\"chat-input-send\"]",
+        "button[type=\"submit\"][aria-label=\"Send message\"]"
+      ],
+      "sendRe": "send message|send",
+      "notRe": "stop|cancel|dictate|microphone|upgrade|attach|add files"
+    }
+  },
+  "hosts": {
+    "claude.ai": "claude"
+  }
 }
