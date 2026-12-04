@@ -52,6 +52,7 @@ class Tab(val web: WebView) {
     var chatUrl = ""           // শেষ জানা চ্যাটের ঠিকানা (/chat/… বা /code/…)
     var limitHits = 0          // পরপর কয়বার লিমিটের লেখা দেখা গেছে (ভুল শনাক্ত এড়াতে ২ বার লাগে)
     var lastUsed = System.currentTimeMillis()  // শেষ কখন এই ট্যাবে ছিলেন (অব্যবহৃত ট্যাব ঘুম পাড়ানোর জন্য)
+    var busyUntil = 0L         // এই সময় পর্যন্ত ট্যাব "কাজে" ধরা হয় (এজেন্ট কাজ পাঠিয়েছে বা আপনি সদ্য ছেড়েছেন) — ঘুমাবে না
     var sleepUrl = ""          // খালি নয় মানে ট্যাব ঘুমাচ্ছে: ঠিকানা মনে আছে, WebView খালি; ট্যাবে ফিরলে আবার লোড
     var thumb: Bitmap? = null  // ট্যাব তালিকার ছোট প্রিভিউ
     var errUrl: String? = null // ত্রুটির পাতা দেখাচ্ছে হলে আসল ঠিকানা (নেট ফিরলে নিজে থেকে আবার খুলবে)
@@ -827,14 +828,20 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
     }
 
+    /** ঘুমন্ত ট্যাব জাগায় (ঠিকানা আবার লোড) */
+    private fun wakeTab(t: Tab) {
+        if (t.sleepUrl.isEmpty()) return
+        val su = t.sleepUrl; t.sleepUrl = ""; t.url = su; t.lastUsed = System.currentTimeMillis(); t.web.loadUrl(su)
+    }
+
     private fun select(t: Tab) {
         releaseBar()   // ঠিকানা-ঘরে ফোকাস থাকলে নতুন ট্যাবের ঠিকানা বসত না — পুরনো সাইটের লিংক থেকে যেত
         flushCookies()  // ওয়ার্কস্পেস বদলের সময় লগইন-কুকি ডিস্কে লিখে রাখি
         if (overlay == null) cur?.let { snap(it) }
-        cur?.lastUsed = System.currentTimeMillis()
+        cur?.let { o -> o.lastUsed = System.currentTimeMillis(); if (o.site != null) o.busyUntil = maxOf(o.busyUntil, o.lastUsed + 10 * 60000L) }   // ওয়ার্কস্পেস ছাড়লেও ১০ মিনিট সচল (চ্যাট চলতে পারে)
         cur = t; hideSwitcher()
         t.lastUsed = System.currentTimeMillis()
-        if (t.sleepUrl.isNotEmpty()) { val su = t.sleepUrl; t.sleepUrl = ""; t.url = su; t.web.loadUrl(su) }   // ঘুমন্ত ট্যাব জাগাই
+        wakeTab(t)   // ঘুমন্ত ট্যাব জাগাই
         content.removeAllViews()
         (t.web.parent as? ViewGroup)?.removeView(t.web)
         content.addView(t.web, FrameLayout.LayoutParams(-1, -1))
@@ -951,7 +958,7 @@ class MainActivity : Activity() {
     /** AI-এজেন্টের জন্য (UI থ্রেডে): ওয়ার্কস্পেসের ট্যাবে ডেস্কটপ মোড চালু/বন্ধ; ট্যাব না থাকলে খুলে নেয় */
     fun agSetDesktop(id: String, on: Boolean): Boolean {
         val t = tabs.firstOrNull { it.site == id } ?: openSite(id) ?: return false
-        t.desk = on; applyDesktop(t); if (!t.isHome) t.web.reload()
+        val wasAsleep = t.sleepUrl.isNotEmpty(); wakeTab(t); t.desk = on; applyDesktop(t); if (!t.isHome && !wasAsleep) t.web.reload()
         refreshDeskBtn(); return true
     }
 
@@ -1533,7 +1540,7 @@ class MainActivity : Activity() {
 
     /** AI-এজেন্টের জন্য (UI থ্রেডে ডাকুন): খোলা ওয়ার্কস্পেস-ট্যাবের পাতার অবস্থা (লগইন-ফর্ম আছে কিনা) */
     fun agInspect(cb: (Map<String, String>) -> Unit) {
-        val ts = tabs.filter { it.site != null }
+        val ts = tabs.filter { it.site != null && it.sleepUrl.isEmpty() }
         if (ts.isEmpty()) { cb(emptyMap()); return }
         val out = java.util.concurrent.ConcurrentHashMap<String, String>()
         val left = java.util.concurrent.atomic.AtomicInteger(ts.size)
@@ -1964,16 +1971,21 @@ class MainActivity : Activity() {
     /** কাজ #id-র জন্য এজেন্টের সাইট নিজে খোলার চেষ্টা কতবার হয়েছে (সর্বোচ্চ ২, অনন্ত খোলা এড়াতে) */
     private val agOpened = HashMap<Int, Int>()
     private fun agentAuto() = Store.prefs(this).getBoolean("agent_auto", true)
-    // ৬টির বেশি ট্যাব খোলা থাকলে ১০ মিনিটের বেশি অব্যবহৃত পুরনো ট্যাব ঘুমায় (WebView-র মেমরি/CPU খালি হয়; ঠিকানা মনে থাকে, ট্যাবে ফিরলে আবার লোড)
+    // কাজ-সচেতন ঘুম: যে ট্যাবে কাজ চলছে (busyUntil) সেটা কখনো ঘুমায় না। অলস ট্যাব ঘুমায় (ঠিকানা মনে থাকে, WebView খালি; ফিরলে/কাজ এলে আবার জাগে)।
+    // • Reserve ওয়ার্কস্পেস: ২ মিনিট অলস থাকলেই ঘুম • অন্যগুলো: সচল ট্যাব ৪টির বেশি হলে পুরনো অলস ট্যাব (ওয়ার্কস্পেস ৫ মিনিট, সাধারণ ১০ মিনিট)
     private val sleeper = object : Runnable {
         override fun run() {
             try {
                 val now = System.currentTimeMillis()
-                var awake = tabs.count { it.sleepUrl.isEmpty() }
-                val cands = tabs.filter { it !== cur && it !== gcTab && it.site == null && it.jobKey == null && !it.isHome && !it.incognito && it.sleepUrl.isEmpty()
-                    && it.errUrl == null && it.url.startsWith("http") && now - it.lastUsed > 10 * 60000L }.sortedBy { it.lastUsed }
+                val sites = Sites.all(this@MainActivity)
+                var awake = tabs.count { it.sleepUrl.isEmpty() && !it.isHome && it.jobKey == null }
+                val cands = tabs.filter { it !== cur && it !== gcTab && it.jobKey == null && !it.isHome && !it.incognito && it.sleepUrl.isEmpty()
+                    && it.errUrl == null && it.url.startsWith("http") && now > it.busyUntil }.sortedBy { it.lastUsed }
                 for (t in cands) {
-                    if (awake <= 6) break
+                    val idle = now - t.lastUsed
+                    val reserve = t.site != null && sites.firstOrNull { it.id == t.site }?.let { Sites.isReserve(this@MainActivity, it) } == true
+                    val doSleep = if (reserve) idle > 2 * 60000L else (awake > 4 && idle > (if (t.site != null) 5 else 10) * 60000L)
+                    if (!doSleep) continue
                     t.sleepUrl = t.web.url?.takeIf { u -> u.startsWith("http") } ?: t.url
                     t.web.loadUrl("about:blank"); awake--
                 }
@@ -2060,10 +2072,14 @@ class MainActivity : Activity() {
                         if (want.isNotEmpty() && agWarned.add(id0)) runOnUiThread { Toast.makeText(this, "কাজ #$id0 ${AgentBus.label(want)}-এর জন্য — ${AgentBus.label(want)}-এর ওয়ার্কস্পেস ট্যাব খুলুন", Toast.LENGTH_LONG).show() }
                         continue
                     }
-                    task = tk0; pickX = pool.firstOrNull { it.first === cur } ?: pool.first(); break
+                    task = tk0; pickX = pool.firstOrNull { it.first === cur } ?: pool.firstOrNull { it.first.sleepUrl.isEmpty() } ?: pool.first(); break
                 }
                 val tkF = task ?: return@Thread
                 val pick = pickX ?: return@Thread
+                if (pick.first.sleepUrl.isNotEmpty()) {   // ঘুমন্ত ওয়ার্কস্পেস: আগে জাগাই, লোড হলে (৯ সেকেন্ড পর) কাজ পাঠাই
+                    runOnUiThread { wakeTab(pick.first); handler.postDelayed({ if (!agBusy && overlay == null) agentDispatch() }, 9000L) }
+                    return@Thread
+                }
                 val id = tkF.optInt("id")
                 val text = if (AgentBus.isMedia(pick.third) || AgentBus.isChat(pick.third)) AgentBus.mediaPrompt(tkF.optString("text"), tkF.optString("note")) else AgentBus.prompt(pick.third, id, tkF.optString("text"), tkF.optString("note"), tkF.optInt("progress"), tok)
                 agSent[id] = now; agTries[id] = (agTries[id] ?: 0) + 1
@@ -2220,6 +2236,8 @@ class MainActivity : Activity() {
             ?: (if (t.site != null) RemoteRules.agentForHost(AutoLogin.hostOf(t.web.url ?: t.url)) else null)   // অচেনা সাইট: রিপোর নিয়ম শিখিয়ে দিলে
 
     private fun fillInput(t: Tab, text: String, n: Int, send: Boolean, onFilled: (() -> Unit)? = null, ep: Int = autoEpoch) {
+        if (send) t.busyUntil = System.currentTimeMillis() + 20 * 60000L   // কাজ পাঠানো হলে ২০ মিনিট এই ট্যাব ঘুমাবে না
+        if (t.sleepUrl.isNotEmpty()) wakeTab(t)
         if (ep != autoEpoch) return
         if (n >= 12) { if (send) giveUp(t, "ঘরে বসানো যায়নি — চ্যাট ক্লিপবোর্ডে আছে, পেস্ট করে পাঠান"); onFilled?.invoke(); return }
         handler.postDelayed({
@@ -2570,7 +2588,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
     private fun detectAgentVersions() {
         val sites = Sites.all(this)
         for (ag in AgentBus.agentsIn(sites)) {
-            val tb = tabs.firstOrNull { x -> x.site != null && sites.firstOrNull { it.id == x.site }?.let { AgentBus.agentOf(it) } == ag } ?: continue
+            val tb = tabs.firstOrNull { x -> x.site != null && x.sleepUrl.isEmpty() && sites.firstOrNull { it.id == x.site }?.let { AgentBus.agentOf(it) } == ag } ?: continue
             tb.web.evaluateJavascript(AgentBus.verJs(ag)) { raw ->
                 val v = Sites.unquote(raw).trim()
                 if (v.isNotEmpty() && v != (Store.prefs(this).getString("agver_$ag", "") ?: "")) {
