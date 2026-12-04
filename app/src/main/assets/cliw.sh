@@ -29,9 +29,25 @@ setcli() {
   esac
 }
 
+# node চলে কিনা (Termux-এ nodejs নতুন কিন্তু libc++ পুরনো হলে "CANNOT LINK EXECUTABLE node" দেয়) — না চললে নিজে মেরামত
+node_fix() {
+  node -v >/dev/null 2>&1 && return 0
+  echo "▸ Node.js চলছে না — Termux প্যাকেজ আপডেট করে মেরামত হচ্ছে (কয়েক মিনিট লাগতে পারে)"
+  export DEBIAN_FRONTEND=noninteractive
+  pkg update -y -o Dpkg::Options::="--force-confnew" >/dev/null 2>&1 || apt-get update -y >/dev/null 2>&1
+  pkg upgrade -y -o Dpkg::Options::="--force-confnew" || apt-get -y -o Dpkg::Options::="--force-confnew" upgrade
+  pkg install -y libc++ nodejs >/dev/null 2>&1
+  node -v >/dev/null 2>&1 && { echo "✓ Node.js ঠিক হয়েছে ($(node -v))"; return 0; }
+  pkg reinstall -y nodejs libc++ >/dev/null 2>&1
+  node -v >/dev/null 2>&1 || die "Node.js মেরামত হয়নি: $(node -v 2>&1 | head -1)"
+  echo "✓ Node.js ঠিক হয়েছে ($(node -v))"
+}
+
 ensure() {
+  if command -v node >/dev/null 2>&1; then node_fix; fi
   command -v "$BIN" >/dev/null 2>&1 && return 0
   command -v npm >/dev/null 2>&1 || { echo "▸ Node.js ইনস্টল"; pkg install -y nodejs || die "Node.js ইনস্টল হয়নি"; }
+  node_fix
   echo "▸ $BIN ইনস্টল ($PKG)"
   npm install -g "$PKG" || die "$PKG ইনস্টল হয়নি"
   command -v "$BIN" >/dev/null 2>&1 || die "$BIN ইনস্টলের পরও পাওয়া যায়নি (এই CLI এই ফোনে চলে না হতে পারে)"
