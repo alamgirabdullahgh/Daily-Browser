@@ -9,6 +9,8 @@ const CLIS = { gemini: '💎 Gemini', claude: '🟠 Claude Code', codex: '🟢 C
 const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)|\x1b[()][0-9A-B]|\r/g;
 const strip = s => s.replace(ANSI, '');
 const logins = new Map(); let lid = 0;
+process.on('uncaughtException', e => { try { console.error('uncaught:', e && e.stack || e); } catch (_) {} });
+process.on('unhandledRejection', e => { try { console.error('rejection:', e); } catch (_) {} });
 
 function accounts(cli) {
   let names = []; try { names = fs.readFileSync(path.join(ROOT, 'order.' + cli), 'utf8').split('\n').filter(Boolean); } catch (_) {}
@@ -52,38 +54,68 @@ async function send(req, res) {
   res.on('close', () => { try { p.kill('SIGTERM'); } catch (_) {} });
 }
 
-// লগইন: pty (script) দিয়ে cliw add চালায়; লিংক বের করে দেয়; কোড/উত্তর /api/input দিয়ে ঢোকে
+// লগইন: pty (script) দিয়ে cliw add চালায়; লিংক বের করে দেয়; কোড/উত্তর চ্যাটের একই ঘর থেকে /api/input দিয়ে ঢোকে;
+// লগইনের ফাইল (তথ্য) তৈরি হলেই নিজে শেষ করে অ্যাকাউন্ট তালিকায় তুলে দেয় — হাতে কিছু চাপতে হয় না
+function freeName(cli) {
+  let used = []; try { used = fs.readdirSync(path.join(ROOT, 'p', cli)); } catch (_) {}
+  let ord = []; try { ord = fs.readFileSync(path.join(ROOT, 'order.' + cli), 'utf8').split('\n'); } catch (_) {}
+  let i = 1; while (used.includes('a' + i) || ord.includes('a' + i)) i++; return 'a' + i;
+}
+function credFound(dir, since) {
+  const rx = /^(oauth_creds|credentials|\.credentials|auth|hosts|apps|config)\.json$/;
+  const walk = (d, depth) => {
+    let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return false; }
+    for (const e of es) {
+      if (e.name === 'node_modules' || e.name === 'cache') continue;
+      const f = path.join(d, e.name);
+      if (e.isFile() || e.isSymbolicLink()) { if (rx.test(e.name)) { try { if (fs.statSync(f).mtimeMs >= since - 1000) return true; } catch (_) {} } }
+      else if (e.isDirectory() && depth < 3 && walk(f, depth + 1)) return true;
+    }
+    return false;
+  };
+  return walk(dir, 0);
+}
 async function login(req, res) {
   const b = await body(req); const cli = String(b.cli || '');
   if (!CLIS[cli]) { res.writeHead(400); return res.end('bad'); }
   stream(res);
-  const id = String(++lid);
+  const id = String(++lid), name = freeName(cli), started = Date.now(), dir = path.join(ROOT, 'p', cli, name);
   const env = Object.assign({}, process.env, { CLIW_REAL_HOME: HOME, NO_BROWSER: 'true', BROWSER: 'true', TERM: 'xterm' });
-  const p = cp.spawn('script', ['-qfc', 'stty cols 1000 rows 50 2>/dev/null; "' + CLIW + '" add ' + cli, '/dev/null'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
-  logins.set(id, p); ev(res, { t: 'id', id });
+  const p = cp.spawn('script', ['-qfc', 'stty cols 1000 rows 50 2>/dev/null; "' + CLIW + '" add ' + cli + ' ' + name, '/dev/null'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  p.stdin.on('error', () => {}); p.stdout.on('error', () => {}); p.stderr.on('error', () => {});
+  const w = x => { try { p.stdin.write(x); } catch (_) {} };
+  let finishing = false, okSent = false;
+  const finish = () => { if (finishing) return; finishing = true; w('\x03'); setTimeout(() => w('\x03'), 500); setTimeout(() => w('/quit\r'), 1100); setTimeout(() => { try { p.kill('SIGTERM'); } catch (_) {} }, 9000); };
+  logins.set(id, { p, w, finish }); ev(res, { t: 'id', id, name });
   const seen = new Set(); let buf = '';
   const out = d => {
     const s = strip(d.toString()); buf = (buf + s).slice(-6000);
-    ev(res, { t: 'out', text: s.split('\n').map(x => x.trim()).filter(x => x && !/^[\u2500-\u257f\s]+$/.test(x)).slice(-12).join('\n') });
+    ev(res, { t: 'out', text: s.split('\n').map(x => x.trim()).filter(x => x && !/^[\u2500-\u257f\s]+$/.test(x)).slice(-10).join('\n') });
     for (const u of (buf.match(/https?:\/\/[^\s"'<>]+/g) || [])) if (!seen.has(u)) { seen.add(u); ev(res, { t: 'url', url: u }); }
   };
   p.stdout.on('data', out); p.stderr.on('data', out);
-  p.on('close', code => { logins.delete(id); ev(res, { t: 'end', code }); res.end(); });
-  p.on('error', e => { ev(res, { t: 'out', text: '✗ ' + e.message + ' (util-linux ইনস্টল আছে?)' }); ev(res, { t: 'end', code: 1 }); res.end(); });
+  const timer = setInterval(() => { if (!okSent && !finishing && credFound(dir, started)) { okSent = true; ev(res, { t: 'ok' }); setTimeout(finish, 2500); } }, 2000);
+  const done = code => {
+    clearInterval(timer); logins.delete(id);
+    // cliw add শেষ হওয়ার আগে মারা গেলেও (সফল লগইন হলে) অ্যাকাউন্ট তালিকায় তুলে দিই
+    let ok = credFound(dir, started);
+    if (ok) { let ord = ''; try { ord = fs.readFileSync(path.join(ROOT, 'order.' + cli), 'utf8'); } catch (_) {} if (!ord.split('\n').includes(name)) { try { fs.appendFileSync(path.join(ROOT, 'order.' + cli), name + '\n'); } catch (_) {} } }
+    else { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }   // অসমাপ্ত লগইনের ফাঁকা ফোল্ডার সাফ
+    ev(res, { t: 'end', code, ok }); try { res.end(); } catch (_) {}
+  };
+  p.on('close', done);
+  p.on('error', e => { ev(res, { t: 'out', text: '✗ ' + e.message + ' (util-linux ইনস্টল আছে?)' }); done(1); });
   res.on('close', () => { setTimeout(() => { try { p.kill('SIGTERM'); } catch (_) {} }, 1500); });
 }
 async function input(req, res) {
-  const b = await body(req); const p = logins.get(String(b.id));
-  if (!p) { res.writeHead(404); return res.end('no'); }
-  try {
-    if (b.finish) { p.stdin.write('\x03'); setTimeout(() => { try { p.stdin.write('\x03'); } catch (_) {} }, 400); setTimeout(() => { try { p.stdin.write('/quit\r'); } catch (_) {} }, 900); }
-    else p.stdin.write(String(b.text || '') + '\r');
-  } catch (_) {}
+  const b = await body(req); const l = logins.get(String(b.id));
+  if (!l) { res.writeHead(404); return res.end('no'); }
+  if (b.finish) l.finish(); else l.w(String(b.text || '') + '\r');
   res.writeHead(200); res.end('ok');
 }
 function cliwRun(args) { return new Promise(r => cp.execFile(CLIW, args, { env: Object.assign({}, process.env, { CLIW_REAL_HOME: HOME }), timeout: 20000 }, (e, o, er) => r(strip(String(o || '') + String(er || ''))))); }
 
-const VER = 4; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
+const VER = 5; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
 http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/ver') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(String(VER)); }
   if (!auth(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="cli"' }); return res.end(); }
@@ -131,7 +163,7 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 </style></head><body>
 <header><select id="cli"></select><span class="pill" id="acc"></span><span class="sp"></span>
 <button class="btn" id="login">＋ লগইন</button><button class="btn" id="clr" title="নতুন চ্যাট">🗑</button></header>
-<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৪)</div></div>
+<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৫)</div></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
 window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};
@@ -147,7 +179,7 @@ function fmt(t){const parts=t.split(/\`\`\`/);return parts.map((p,i)=>{if(i%2){r
 function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':'a');d.innerHTML=fmt(text);$('#chat').appendChild(d);scroll();return d}
 function scroll(){const c=$('#chat');c.scrollTop=c.scrollHeight}
 function render(){const c=cur();H[c]=H[c]||load(c);$('#chat').innerHTML='';
- if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৪</small></div>';
+ if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৫</small></div>';
  H[c].forEach(m=>add(m.role,m.text));hdr()}
 function hdr(){const k=S&&S.clis[cur()];if(!k)return;const a=k.accounts;$('#acc').textContent=a.length?a.map(x=>x.name+(x.ready?' ✓':' ⏳'+x.waitMin+'মি')).join(' · '):'অ্যাকাউন্ট নেই'}
 async function refresh(){S=await (await fetch('/api/state',{credentials:'include'})).json();hdr()}
@@ -158,6 +190,7 @@ $('#cli').onchange=()=>{render();if(!S.clis[cur()].accounts.length)startLogin()}
 async function ndjson(url,body,on){const r=await fetch(url,{method:'POST',credentials:'include',body:JSON.stringify(body)});const rd=r.body.getReader(),dc=new TextDecoder();let b='';
  for(;;){const x=await rd.read();if(x.done)break;b+=dc.decode(x.value,{stream:true});let i;while((i=b.indexOf('\\n'))>=0){const l=b.slice(0,i);b=b.slice(i+1);if(l)try{on(JSON.parse(l))}catch(e){}}}}
 async function sendMsg(){const t=$('#t').value.trim();if(!t||busy)return;const c=cur();
+ if(LG){if(!LG.id)return;$('#t').value='';grow();add('user','•••• (কোড পাঠানো হয়েছে)');scroll();fetch('/api/input',{method:'POST',credentials:'include',body:JSON.stringify({id:LG.id,text:t})}).catch(()=>{});return}
  if(!S.clis[c].accounts.length){startLogin();return}
  busy=true;$('#go').disabled=true;$('#t').value='';grow();
  const hist=(H[c]||[]).slice();H[c]=H[c]||[];H[c].push({role:'user',text:t});if(H[c].length===1)$('#chat').innerHTML='';add('user',t);
@@ -165,21 +198,27 @@ async function sendMsg(){const t=$('#t').value.trim();if(!t||busy)return;const c
  try{await ndjson('/api/send',{cli:c,text:t,history:hist},e=>{if(e.t==='out'){acc+=e.text;d.innerHTML=fmt(acc);scroll()}})}catch(e){acc+='\\n✗ সংযোগ কেটে গেছে'}
  const clean=acc.split('\\n').filter(l=>!/^[▸↻]/.test(l)).join('\\n').trim();
  H[c].push({role:'assistant',text:clean||acc.trim()});save(c);busy=false;$('#go').disabled=false;refresh()}
-async function startLogin(){if(loginId)return;const c=cur();
- const card=document.createElement('div');card.className='card';
- card.innerHTML='<b>'+esc(S.clis[c].title)+' — নতুন অ্যাকাউন্টে লগইন</b><div class="st" id="lg">শুরু হচ্ছে… (প্রথমবার ইনস্টলে কয়েক মিনিট লাগতে পারে)</div><div id="lk"></div>'+
- '<div class="row"><input id="lin" placeholder="কোড/উত্তর এখানে দিন (লাগলে)"><button class="btn" id="lsend">পাঠান</button></div>'+
- '<div class="row"><button class="btn pri" id="lfin">লগইন হয়ে গেছে ✓</button><button class="btn" id="lcan">বাদ</button></div>';
- $('#chat').appendChild(card);scroll();let id=null;
- const post=o=>fetch('/api/input',{method:'POST',credentials:'include',body:JSON.stringify(Object.assign({id},o))});
- card.querySelector('#lsend').onclick=()=>{const v=card.querySelector('#lin').value;if(id&&v){post({text:v});card.querySelector('#lin').value=''}};
- card.querySelector('#lfin').onclick=()=>{if(id)post({finish:true});card.querySelector('#lg').textContent='শেষ করা হচ্ছে…'};
- card.querySelector('#lcan').onclick=()=>{if(id)post({finish:true});card.remove()};
- try{await ndjson('/api/login',{cli:c},e=>{if(e.t==='id'){id=e.id;loginId=id}
-  else if(e.t==='out'){card.querySelector('#lg').textContent=e.text.slice(-500)}
-  else if(e.t==='url'){const a=document.createElement('a');a.href=e.url;a.target='_blank';a.textContent='👉 লগইন লিংক খুলুন (ব্রাউজারে)';card.querySelector('#lk').appendChild(a)}})}catch(e){}
- loginId=null;await refresh();card.querySelector('#lg').textContent=S.clis[c].accounts.length?'✓ লগইন হয়েছে — এখন লিখতে পারেন।':'লগইন সম্পূর্ণ হয়নি। আবার ＋ লগইন চাপুন।';
- card.querySelector('#lk').innerHTML='';card.querySelector('.row').remove()}
+let LG=null;
+function lgSet(){$('#t').placeholder=LG?'লগইনের কোড/উত্তর এখানে লিখুন…':'কিছু লিখুন…'}
+async function startLogin(){if(LG)return;const c=cur();
+ const d=document.createElement('div');d.className='m a';
+ d.innerHTML='<b>'+esc(S.clis[c].title)+' — নতুন অ্যাকাউন্টে লগইন</b>\\n<span class="st" id="lg1">শুরু হচ্ছে… (প্রথমবার ইনস্টলে কয়েক মিনিট লাগতে পারে)</span><div id="lk"></div><div class="row"><button class="btn" id="lfin">লগইন হয়ে গেছে ✓</button><button class="btn" id="lcan">বাদ</button></div>';
+ $('#chat').appendChild(d);scroll();LG={id:null,d:d};lgSet();
+ const post=o=>fetch('/api/input',{method:'POST',credentials:'include',body:JSON.stringify(Object.assign({id:LG&&LG.id},o))}).catch(()=>{});
+ d.querySelector('#lfin').onclick=()=>{post({finish:true});d.querySelector('#lg1').textContent='শেষ করা হচ্ছে…'};
+ d.querySelector('#lcan').onclick=()=>{post({finish:true});d.querySelector('#lg1').textContent='বাদ দেওয়া হলো'};
+ let ok=false,hint=false;
+ try{await ndjson('/api/login',{cli:c},e=>{
+  if(e.t==='id'){LG.id=e.id}
+  else if(e.t==='out'){if(!ok)d.querySelector('#lg1').textContent=e.text.slice(-400)}
+  else if(e.t==='url'){const a=document.createElement('a');a.href=e.url;a.target='_blank';a.textContent='👉 লগইন লিংক খুলুন';d.querySelector('#lk').appendChild(a);
+   if(!hint){hint=true;d.querySelector('#lk').insertAdjacentHTML('afterbegin','<div class="st">১) লিংক চেপে লগইন করুন। ২) কোড দেখালে সেটা নিচের চ্যাট-ঘরেই লিখে পাঠান। লগইন হলে নিজেই শেষ হবে।</div>')}}
+  else if(e.t==='ok'){ok=true;d.querySelector('#lg1').textContent='✓ লগইন ধরা পড়েছে — শেষ করা হচ্ছে…'}
+ })}catch(e){d.querySelector('#lg1').textContent='✗ সংযোগ কেটে গেছে: '+e.message}
+ LG=null;lgSet();await refresh().catch(()=>{});
+ const n=S&&S.clis[c]?S.clis[c].accounts.length:0;
+ d.querySelector('#lg1').textContent=ok||n?'✓ লগইন শেষ। অ্যাকাউন্ট: '+(S.clis[c].accounts.map(x=>x.name).join(', '))+' — এখন লিখতে পারেন।':'লগইন সম্পূর্ণ হয়নি। আবার ＋ লগইন চাপুন।';
+ d.querySelector('#lk').innerHTML='';const r=d.querySelector('.row');if(r)r.remove();scroll()}
 $('#login').onclick=startLogin;
 $('#clr').onclick=()=>{const c=cur();H[c]=[];save(c);render()};
 $('#go').onclick=sendMsg;
