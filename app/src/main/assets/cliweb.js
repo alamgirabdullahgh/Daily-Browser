@@ -49,6 +49,7 @@ async function send(req, res) {
   const p = cp.spawn(CLIW, ['task', cli, buildPrompt(text, b.history)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const out = d => ev(res, { t: 'out', text: strip(d.toString()) });
   p.stdout.on('data', out); p.stderr.on('data', out);
+  setTimeout(() => { if (!seen.size && !finishing) w('\r'); }, 12000);   // মেনু এসে থাকলে ডিফল্ট (Google দিয়ে লগইন) বেছে নেয়
   p.on('close', code => { ev(res, { t: 'end', code }); res.end(); });
   p.on('error', e => { ev(res, { t: 'out', text: '✗ ' + e.message }); ev(res, { t: 'end', code: 1 }); res.end(); });
   res.on('close', () => { try { p.kill('SIGTERM'); } catch (_) {} });
@@ -80,7 +81,8 @@ async function login(req, res) {
   if (!CLIS[cli]) { res.writeHead(400); return res.end('bad'); }
   stream(res);
   const id = String(++lid), name = freeName(cli), started = Date.now(), dir = path.join(ROOT, 'p', cli, name);
-  const env = Object.assign({}, process.env, { CLIW_REAL_HOME: HOME, NO_BROWSER: 'true', BROWSER: 'true', TERM: 'xterm' });
+  const env = Object.assign({}, process.env, { CLIW_REAL_HOME: HOME, NO_BROWSER: 'true', BROWSER: 'true', TERM: 'xterm', GEMINI_CLI_NO_RELAUNCH: 'true' });
+  const rawLog = path.join(ROOT, 'login.log'); try { fs.writeFileSync(rawLog, ''); } catch (_) {}
   const p = cp.spawn('script', ['-qfc', 'stty cols 1000 rows 50 2>/dev/null; "' + CLIW + '" add ' + cli + ' ' + name, '/dev/null'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   p.stdin.on('error', () => {}); p.stdout.on('error', () => {}); p.stderr.on('error', () => {});
   const w = x => { try { p.stdin.write(x); } catch (_) {} };
@@ -89,6 +91,7 @@ async function login(req, res) {
   logins.set(id, { p, w, finish }); ev(res, { t: 'id', id, name }); ev(res, { t: 'out', text: '▸ ' + CLIS[cli] + ' চালু হচ্ছে… (প্রথমবার ইনস্টলে কয়েক মিনিট লাগতে পারে)' });
   const seen = new Set(); let buf = '';
   const out = d => {
+    try { fs.appendFileSync(rawLog, d); } catch (_) {}
     const s = strip(d.toString()); buf = (buf + s).slice(-6000);
     ev(res, { t: 'out', text: s.split('\n').map(x => x.trim()).filter(x => x && !/^[\u2500-\u257f\s]+$/.test(x)).slice(-10).join('\n') });
     for (const u of (buf.match(/https?:\/\/[^\s"'<>]+/g) || [])) if (!seen.has(u)) { seen.add(u); ev(res, { t: 'url', url: u }); }
@@ -123,10 +126,11 @@ function prune(cli) {
 }
 function cliwRun(args) { return new Promise(r => cp.execFile(CLIW, args, { env: Object.assign({}, process.env, { CLIW_REAL_HOME: HOME }), timeout: 20000 }, (e, o, er) => r(strip(String(o || '') + String(er || ''))))); }
 
-const VER = 7; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
+const VER = 8; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
 http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/ver') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(String(VER)); }
   if (!auth(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="cli"' }); return res.end(); }
+  if (req.method === 'GET' && req.url.split('?')[0] === '/api/loginlog') { let t = ''; try { t = fs.readFileSync(path.join(ROOT, 'login.log'), 'utf8'); } catch (_) {} t = strip(t).replace(/[\u2500-\u257f]/g, '').replace(/\r/g, '\n').split('\n').map(x => x.trim()).filter(Boolean).slice(-15).join('\n'); res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(t || '(CLI থেকে কোনো আউটপুটই আসেনি)'); }
   const u = req.url.split('?')[0];
   try {
     if (req.method === 'GET' && u === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(HTML); }
@@ -175,7 +179,7 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 </style></head><body>
 <header><select id="cli"></select><span class="pill" id="acc"></span><span class="sp"></span>
 <button class="btn" id="login">＋ লগইন</button><button class="btn" id="clr" title="নতুন চ্যাট">🗑</button></header>
-<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৭)</div></div>
+<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৮)</div></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
 window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};
@@ -191,7 +195,7 @@ function fmt(t){const parts=t.split(/\`\`\`/);return parts.map((p,i)=>{if(i%2){r
 function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':'a');d.innerHTML=fmt(text);$('#chat').appendChild(d);scroll();return d}
 function scroll(){const c=$('#chat');c.scrollTop=c.scrollHeight}
 function render(){const c=cur();H[c]=H[c]||load(c);$('#chat').innerHTML='';
- if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৭</small></div>';
+ if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৮</small></div>';
  H[c].forEach(m=>add(m.role,m.text));hdr()}
 const okn=c=>S.clis[c].accounts.filter(x=>x.ok).length;
 let pruneArm=false;
@@ -247,7 +251,7 @@ async function run(d,c,email){
  d.querySelector('#lfin').onclick=()=>{post({finish:true});d.querySelector('#lg1').textContent='শেষ করা হচ্ছে…'};
  d.querySelector('#lcan').onclick=()=>{post({finish:true});d.querySelector('#lg1').textContent='বাদ দেওয়া হলো'};
  let ok=false,hint=false,last='';
- const wd=setTimeout(()=>{if(!hint&&LG){const l=d.querySelector('#lg1');if(l)l.textContent='⏳ ২৫ সেকেন্ডেও লিংক আসেনি। ইনস্টল চলতে পারে; না হলে CLI ইনস্টল/নেটওয়ার্ক দেখুন। শেষ লেখা: '+last.slice(-200)}},25000);
+ const wd=setTimeout(()=>{if(!hint&&LG){const l=d.querySelector('#lg1');if(l)l.textContent='⏳ ২৫ সেকেন্ডেও লিংক আসেনি। CLI-র আসল আউটপুট আনছি…';fetch('/api/loginlog',{credentials:'include'}).then(r=>r.text()).then(t=>{l.textContent='⏳ লিংক আসেনি। CLI-র আসল আউটপুট (স্ক্রিনশট পাঠান):\n'+t.slice(-700)}).catch(()=>{})}},25000);
  try{await ndjson('/api/login',{cli:c},e=>{
   if(e.t==='id'){LG.id=e.id}
   else if(e.t==='out'){last=e.text;if(!ok&&!hint)d.querySelector('#lg1').textContent=e.text.slice(-400)}
