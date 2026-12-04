@@ -51,5 +51,5 @@ object CliAgents {
         listOf(
             Cmd("cli_${id}_run", "$title (লগইন + চ্যাট, অটো-সুইচ)", "$MARK\n$W web run $id $p @@WEBPW@@", false),
         )
-    } + Cmd("cli_ls", "📋 CLI অ্যাকাউন্ট তালিকা ও অবস্থা", "$MARK\n$W ls")
+    }
 }

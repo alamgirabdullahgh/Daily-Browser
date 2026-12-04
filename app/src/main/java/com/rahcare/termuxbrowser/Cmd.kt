@@ -346,6 +346,10 @@ object Store {
         if (sp(c).getInt("ver", 1) < 26) {
             if (out.removeAll { it.id.startsWith("cli_gemini_") }) changed = true
         }
+        // v27: "CLI অ্যাকাউন্ট তালিকা" বাটন বাদ (তালিকা চ্যাট-পর্দাতেই আছে)
+        if (sp(c).getInt("ver", 1) < 27) {
+            if (out.removeAll { it.id == "cli_ls" }) changed = true
+        }
         for (d in defaults) if (d.id !in seen && out.none { it.id == d.id }) { out.add(d.copy()); changed = true }
         if (changed) save(c, out)
         return out
@@ -354,7 +358,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 26)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 27)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 
