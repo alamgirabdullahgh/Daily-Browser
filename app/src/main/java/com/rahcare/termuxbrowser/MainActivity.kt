@@ -1970,7 +1970,7 @@ class MainActivity : Activity() {
             try {
                 val now = System.currentTimeMillis()
                 var awake = tabs.count { it.sleepUrl.isEmpty() }
-                val cands = tabs.filter { it !== cur && it !== gcTab && it.jobKey == null && !it.isHome && !it.incognito && it.sleepUrl.isEmpty()
+                val cands = tabs.filter { it !== cur && it !== gcTab && it.site == null && it.jobKey == null && !it.isHome && !it.incognito && it.sleepUrl.isEmpty()
                     && it.errUrl == null && it.url.startsWith("http") && now - it.lastUsed > 10 * 60000L }.sortedBy { it.lastUsed }
                 for (t in cands) {
                     if (awake <= 6) break
