@@ -1,0 +1,61 @@
+package ai.antigem.data.attention
+
+import ai.antigem.domain.model.AgentKind
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.RemoteInput
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * The buttons of [AgentNotifier]'s notifications: Approve / Deny, a question's option, and Reply. Not exported: only
+ * the app's own notifications can send these.
+ */
+class AttentionActionReceiver : BroadcastReceiver() {
+    companion object {
+        const val ACTION_ANSWER = "ai.antigem.attention.ANSWER"
+        const val ACTION_REPLY = "ai.antigem.attention.REPLY"
+        const val EXTRA_CHAT = "chat"
+        const val EXTRA_AGENT = "agent"
+        const val EXTRA_ITEM = "item"
+        const val EXTRA_DO = "do"
+        const val EXTRA_ANSWER = "answer"
+        const val KEY_REPLY = "reply"
+
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val chatId = intent.getStringExtra(EXTRA_CHAT) ?: return
+        val agent = intent.getStringExtra(EXTRA_AGENT)?.let { runCatching { AgentKind.valueOf(it) }.getOrNull() } ?: return
+        val pending = goAsync()
+        scope.launch {
+            try {
+                // a broadcast may take about 10 s: stay well inside it
+                withTimeoutOrNull<Unit>(8_000) {
+                    when (intent.action) {
+                        ACTION_ANSWER -> {
+                            val item = intent.getStringExtra(EXTRA_ITEM) ?: return@withTimeoutOrNull
+                            val action = intent.getStringExtra(EXTRA_DO) ?: return@withTimeoutOrNull
+                            AttentionHub.answer(chatId, item, action, intent.getStringExtra(EXTRA_ANSWER), agentHint = agent)
+                                .onFailure { AgentNotifier.showReplyResult(chatId, agent, it.message ?: it.javaClass.simpleName) }
+                        }
+                        ACTION_REPLY -> {
+                            val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()?.trim()
+                            if (text.isNullOrEmpty()) return@withTimeoutOrNull
+                            val r = AttentionHub.reply(chatId, text)
+                            AgentNotifier.showReplyResult(chatId, agent, r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName })
+                        }
+                        else -> Unit
+                    }
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
