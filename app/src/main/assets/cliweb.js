@@ -41,6 +41,22 @@ function buildPrompt(text, history) {
   return h ? 'Continue this conversation. Reply only to the last user message.\n\n' + h + '\nUser: ' + text : text;
 }
 
+// pid-র বংশের প্রক্রিয়াগুলোর নাম (/proc থেকে; Android-এও নিজের uid-র প্রক্রিয়া দেখা যায়)
+function procTree(root) {
+  let ents = []; try { ents = fs.readdirSync('/proc').filter(x => /^\d+$/.test(x)); } catch (_) { return '(/proc পড়া যায়নি)'; }
+  const kids = new Map(), info = new Map();
+  for (const pid of ents) {
+    try {
+      const st = fs.readFileSync('/proc/' + pid + '/stat', 'utf8'); const pp = st.slice(st.lastIndexOf(')') + 2).split(' ')[1];
+      if (!kids.has(pp)) kids.set(pp, []); kids.get(pp).push(pid);
+      let cl = ''; try { cl = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0').filter(Boolean).slice(0, 3).map(x => path.basename(x)).join(' '); } catch (_) {}
+      info.set(pid, cl.slice(0, 40) || '?');
+    } catch (_) {}
+  }
+  const out = []; const walk = (pid, d) => { if (d > 6 || out.length > 8) return; if (d) out.push(info.get(pid) || pid); for (const k of kids.get(String(pid)) || []) walk(k, d + 1); };
+  walk(String(root), 0);
+  return out.length ? out.join(' › ') : '(কোনো প্রক্রিয়া নেই — শেষ হয়ে গেছে?)';
+}
 async function send(req, res) {
   const b = await body(req); const cli = String(b.cli || ''), text = String(b.text || '').trim();
   if (!CLIS[cli] || !text) { res.writeHead(400); return res.end('bad'); }
@@ -49,10 +65,12 @@ async function send(req, res) {
   const p = cp.spawn(CLIW, ['task', cli, buildPrompt(text, b.history)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const out = d => ev(res, { t: 'out', text: strip(d.toString()) });
   p.stdout.on('data', out); p.stderr.on('data', out);
-  setTimeout(() => { if (!seen.size && !finishing) w('\r'); }, 12000);   // মেনু এসে থাকলে ডিফল্ট (Google দিয়ে লগইন) বেছে নেয়
-  p.on('close', code => { ev(res, { t: 'end', code }); res.end(); });
+  // প্রতি ৪ সেকেন্ডে জানায় কোন প্রক্রিয়া চলছে (দেরি কোথায় আটকাচ্ছে বোঝার জন্য)
+  ev(res, { t: 'hb', text: 'সার্ভার বার্তা পেয়েছে ' + new Date().toTimeString().slice(0, 8) });
+  const hbt = setInterval(() => { try { ev(res, { t: 'hb', text: 'চলছে: ' + procTree(p.pid) }); } catch (_) {} }, 4000);
+  p.on('close', code => { clearInterval(hbt); ev(res, { t: 'end', code }); res.end(); });
   p.on('error', e => { ev(res, { t: 'out', text: '✗ ' + e.message }); ev(res, { t: 'end', code: 1 }); res.end(); });
-  res.on('close', () => { try { p.kill('SIGTERM'); } catch (_) {} });
+  res.on('close', () => { clearInterval(hbt); try { p.kill('SIGTERM'); } catch (_) {} });
 }
 
 // লগইন: pty (script) দিয়ে cliw add চালায়; লিংক বের করে দেয়; কোড/উত্তর চ্যাটের একই ঘর থেকে /api/input দিয়ে ঢোকে;
@@ -126,7 +144,7 @@ function prune(cli) {
 }
 function cliwRun(args) { return new Promise(r => cp.execFile(CLIW, args, { env: Object.assign({}, process.env, { CLIW_REAL_HOME: HOME }), timeout: 20000 }, (e, o, er) => r(strip(String(o || '') + String(er || ''))))); }
 
-const VER = 12; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
+const VER = 13; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
 http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/ver') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(String(VER)); }
   if (!auth(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="cli"' }); return res.end(); }
@@ -179,7 +197,7 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 </style></head><body>
 <header><select id="cli"></select><span class="pill" id="acc"></span><span class="sp"></span>
 <button class="btn" id="login">＋ লগইন</button><button class="btn" id="clr" title="নতুন চ্যাট">🗑</button></header>
-<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ১২)</div></div>
+<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ১৩)</div></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
 window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};
@@ -195,7 +213,7 @@ function fmt(t){const parts=t.split(/\`\`\`/);return parts.map((p,i)=>{if(i%2){r
 function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':'a');d.innerHTML=fmt(text);$('#chat').appendChild(d);scroll();return d}
 function scroll(){const c=$('#chat');c.scrollTop=c.scrollHeight}
 function render(){const c=cur();H[c]=H[c]||load(c);$('#chat').innerHTML='';
- if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ১২</small></div>';
+ if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ১৩</small></div>';
  H[c].forEach(m=>add(m.role,m.text));hdr()}
 const okn=c=>S.clis[c].accounts.filter(x=>x.ok).length;
 let pruneArm=false;
@@ -215,9 +233,9 @@ async function sendMsg(){const t=$('#t').value.trim();if(!t||busy)return;const c
  busy=true;$('#go').disabled=true;$('#t').value='';grow();
  const hist=(H[c]||[]).slice();H[c]=H[c]||[];H[c].push({role:'user',text:t});if(H[c].length===1)$('#chat').innerHTML='';add('user',t);
  const d=add('a','▸ চলছে…');let acc='';const t0=Date.now();let tf=0;
- const shw=()=>{d.innerHTML=fmt(acc)+(tf?'':'<div class="st">⏳ CLI-র উত্তরের অপেক্ষা… '+Math.round((Date.now()-t0)/1000)+' সেকেন্ড</div>')};
+ let hbx='';const shw=()=>{d.innerHTML=fmt(acc)+(tf?'':'<div class="st">⏳ CLI-র উত্তরের অপেক্ষা… '+Math.round((Date.now()-t0)/1000)+' সেকেন্ড<br><small>'+esc(hbx||'সার্ভারের সাড়া এখনো আসেনি')+'</small></div>')};
  const iv=setInterval(()=>{if(!tf)shw()},1000);
- try{await ndjson('/api/send',{cli:c,text:t,history:hist},e=>{if(e.t==='out'){acc+=e.text;if(!tf&&/\\S/.test(e.text.replace(/^[▸↻⚠].*$/gm,'')))tf=Date.now()-t0;shw();scroll()}})}catch(e){acc+='\\n✗ সংযোগ কেটে গেছে'}
+ try{await ndjson('/api/send',{cli:c,text:t,history:hist},e=>{if(e.t==='hb'){hbx=e.text;return}if(e.t==='out'){acc+=e.text;if(!tf&&/\\S/.test(e.text.replace(/^[▸↻⚠].*$/gm,'')))tf=Date.now()-t0;shw();scroll()}})}catch(e){acc+='\\n✗ সংযোগ কেটে গেছে'}
  clearInterval(iv);tf=tf||1;shw();
  d.insertAdjacentHTML('beforeend','<div class="st">⏱ প্রথম উত্তর '+(tf>1?(tf/1000).toFixed(1):'—')+' সে. · মোট '+((Date.now()-t0)/1000).toFixed(1)+' সে.</div>');
  const clean=acc.split('\\n').filter(l=>!/^[▸↻]/.test(l)).join('\\n').trim();
