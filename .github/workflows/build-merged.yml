@@ -1,0 +1,55 @@
+name: Build merged app (debug)
+
+on:
+  push:
+    branches: [merged-app]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: termux-am (AntiGem-এর সাবমডিউল, কপিতে নেই)
+        run: |
+          rm -rf termux-am
+          git clone --depth 1 https://github.com/termux/TermuxAm.git termux-am
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: agy_ide_bridge/go.mod
+          cache: false
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+      - name: Build debug APK
+        shell: bash
+        run: |
+          chmod +x gradlew scripts/build_all_apks.sh
+          set -o pipefail
+          ./scripts/build_all_apks.sh 2>&1 | tee build.log
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: merged-debug-apk
+          path: output/*.apk
+      - name: Save build error log (branch build-logs-merged)
+        if: failure()
+        shell: bash
+        run: |
+          (grep -E "^e: |error:|Unresolved|mismatch|FAILURE|What went wrong" -A3 build.log | head -80; echo "---- tail ----"; tail -n 60 build.log) > /tmp/build-error.log 2>/dev/null || echo "no build log" > /tmp/build-error.log
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git checkout --orphan build-logs-merged
+          git rm -rf . -q
+          cp /tmp/build-error.log build-error.log
+          git add build-error.log
+          git commit -q -m "build log run ${{ github.run_number }}"
+          git push -f origin build-logs-merged
