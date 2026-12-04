@@ -144,7 +144,7 @@ function prune(cli) {
 }
 function cliwRun(args) { return new Promise(r => cp.execFile(CLIW, args, { env: Object.assign({}, process.env, { CLIW_REAL_HOME: HOME }), timeout: 20000 }, (e, o, er) => r(strip(String(o || '') + String(er || ''))))); }
 
-const VER = 14; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
+const VER = 15; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
 http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/ver') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(String(VER)); }
   if (!auth(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="cli"' }); return res.end(); }
@@ -197,7 +197,7 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 </style></head><body>
 <header><select id="cli"></select><span class="pill" id="acc"></span><span class="sp"></span>
 <button class="btn" id="login">＋ লগইন</button><button class="btn" id="clr" title="নতুন চ্যাট">🗑</button></header>
-<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ১৪)</div></div>
+<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ১৫)</div></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
 window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};
@@ -213,7 +213,7 @@ function fmt(t){const parts=t.split(/\`\`\`/);return parts.map((p,i)=>{if(i%2){r
 function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':'a');d.innerHTML=fmt(text);$('#chat').appendChild(d);scroll();return d}
 function scroll(){const c=$('#chat');c.scrollTop=c.scrollHeight}
 function render(){const c=cur();H[c]=H[c]||load(c);$('#chat').innerHTML='';
- if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ১৪</small></div>';
+ if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ১৫</small></div>';
  H[c].forEach(m=>add(m.role,m.text));hdr()}
 const okn=c=>S.clis[c].accounts.filter(x=>x.ok).length;
 let pruneArm=false;

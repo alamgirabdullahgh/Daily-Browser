@@ -43,14 +43,26 @@ node_fix() {
   echo "✓ Node.js ঠিক হয়েছে ($(node -v))"
 }
 
+# CLI সত্যিই চলছে কিনা (শুধু আছে কিনা নয়)
+bin_ok() { local BL; command -v "$BIN" >/dev/null 2>&1 || return 1; read -ra BL <<<"$(binlaunch)"; timeout 60 "${BL[@]}" --version >/dev/null 2>&1; }
+# Codex-এর নেটিভ বাইনারি (linux-arm64, স্ট্যাটিক) Termux-এর npm "android" ভেবে নামায় না — তাই প্ল্যাটফর্ম জোর করে দেওয়া হয়
+npmflags() { [ "$CLI" = codex ] && echo "--os=linux --cpu=arm64"; }
 ensure() {
   if command -v node >/dev/null 2>&1; then node_fix; fi
-  command -v "$BIN" >/dev/null 2>&1 && return 0
-  command -v npm >/dev/null 2>&1 || { echo "▸ Node.js ইনস্টল"; pkg install -y nodejs || die "Node.js ইনস্টল হয়নি"; }
-  node_fix
-  echo "▸ $BIN ইনস্টল ($PKG)"
-  npm install -g "$PKG" || die "$PKG ইনস্টল হয়নি"
+  if command -v "$BIN" >/dev/null 2>&1; then
+    [ "$CLI" = codex ] || return 0
+    bin_ok && return 0
+    echo "▸ $BIN চলছে না — নেটিভ অংশসহ আবার ইনস্টল হচ্ছে"
+  else
+    command -v npm >/dev/null 2>&1 || { echo "▸ Node.js ইনস্টল"; pkg install -y nodejs || die "Node.js ইনস্টল হয়নি"; }
+    node_fix
+    echo "▸ $BIN ইনস্টল ($PKG)"
+  fi
+  npm install -g "$PKG" $(npmflags) || die "$PKG ইনস্টল হয়নি"
   command -v "$BIN" >/dev/null 2>&1 || die "$BIN ইনস্টলের পরও পাওয়া যায়নি (এই CLI এই ফোনে চলে না হতে পারে)"
+  if [ "$CLI" = codex ] && ! bin_ok; then
+    local BL; read -ra BL <<<"$(binlaunch)"; die "codex এই ফোনে চলছে না: $(timeout 30 "${BL[@]}" --version 2>&1 | head -2)"
+  fi
 }
 
 # Termux-এ "#!/usr/bin/env node" শিবাং কখনো "bad interpreter" দেয় — তাই node দিয়ে সরাসরি চালাই
