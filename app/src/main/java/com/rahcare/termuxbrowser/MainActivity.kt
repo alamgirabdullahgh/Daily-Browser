@@ -2224,6 +2224,12 @@ class MainActivity : Activity() {
     private fun extractChat(t: Tab, attempt: Int = 0, cb: (String, String) -> Unit) {
         if (t.sleepUrl.isNotEmpty()) { val k = cachedChat(t, t.sleepUrl); cb(k, if (k.isEmpty()) "ট্যাব ঘুমন্ত, ব্যাকআপও নেই" else "ট্যাব ঘুমন্ত, ব্যাকআপ থেকে"); return }
         val liveUrl = t.web.url
+        // প্রথম চেষ্টায় আগে গুটানো সারি ("Ran N commands" ইত্যাদি) খুলে নেয়, তারপর ১.৫ সেকেন্ড পর পড়ে — যাতে কাজের বিবরণও কপিতে যায়
+        if (attempt == 0) {
+            try { t.web.evaluateJavascript(Sites.EXPAND_JS, null) } catch (_: Exception) {}
+            handler.postDelayed({ if (tabs.contains(t)) extractChat(t, 1, cb) else cb("", "ট্যাব বন্ধ") }, 1500L)
+            return
+        }
         try {
             t.web.evaluateJavascript(Sites.EXTRACT_JS) { raw ->
                 val (txt, d) = Sites.parseExtract(raw)
@@ -2231,7 +2237,7 @@ class MainActivity : Activity() {
                 if (c.length >= 60) {
                     t.lastChat = c; t.lastChatUrl = chatPath(liveUrl); t.lastChatAt = System.currentTimeMillis()
                     cb(c, d)
-                } else if (attempt < 3 && tabs.contains(t)) {
+                } else if (attempt < 4 && tabs.contains(t)) {
                     handler.postDelayed({ extractChat(t, attempt + 1, cb) }, 1500L)
                 } else {
                     val k = cachedChat(t, liveUrl)
