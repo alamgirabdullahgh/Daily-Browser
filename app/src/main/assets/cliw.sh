@@ -4,7 +4,7 @@
 #   cliw run  <cli>            চালু (ইন্টারাক্টিভ); সীমা শেষ হলে নিজে পরের অ্যাকাউন্টে সুইচ
 #   cliw task <cli> "কাজ"      একবারের কাজ (headless); সীমা শেষ হলে পরের অ্যাকাউন্টে আবার
 #   cliw add  <cli> [নাম]      নতুন অ্যাকাউন্ট যোগ + লগইন
-#   cliw web <run|add> <cli> <পোর্ট> <পাসওয়ার্ড>   ব্রাউজারের ট্যাবে টার্মিনাল (ttyd) খুলে তাতে চালায়
+#   cliw web <run|add> <cli> <পোর্ট> <পাসওয়ার্ড>   ব্রাউজারের ট্যাবে চ্যাট-পর্দা (cliweb.js) চালু করে
 #   cliw ls [cli] | use <cli> <নাম> | rm <cli> <নাম> | reset <cli> [নাম] | project [পথ]
 REAL_HOME="${CLIW_REAL_HOME:-$HOME}"
 ROOT="$REAL_HOME/.tb/cli"
@@ -36,6 +36,10 @@ ensure() {
   npm install -g "$PKG" || die "$PKG ইনস্টল হয়নি"
   command -v "$BIN" >/dev/null 2>&1 || die "$BIN ইনস্টলের পরও পাওয়া যায়নি (এই CLI এই ফোনে চলে না হতে পারে)"
 }
+
+# Termux-এ "#!/usr/bin/env node" শিবাং কখনো "bad interpreter" দেয় — তাই node দিয়ে সরাসরি চালাই
+binlaunch() { local f; f=$(command -v "$BIN"); if [ -f "$f" ] && head -n1 "$f" 2>/dev/null | grep -q '^#!.*env node'; then echo "node $f"; else echo "$f"; fi; }
+runbin() { local BL; read -ra BL <<<"$(binlaunch)"; "${BL[@]}" "$@"; }
 
 pdir()  { echo "$ROOT/p/$CLI/$1"; }
 ordf()  { echo "$ROOT/order.$CLI"; }
@@ -79,8 +83,8 @@ cmd_add() {
   mkdir -p "$(pdir "$name")"; link_shared "$(pdir "$name")"
   echo "▸ নতুন অ্যাকাউন্ট '$name' — লগইন করুন (এই অ্যাকাউন্টের নিজস্ব আলাদা লগইন)"
   cd "$REAL_HOME" || true
-  if [ "${#LOGIN[@]}" -gt 0 ]; then HOME="$(pdir "$name")" "$BIN" "${LOGIN[@]}"
-  else echo "চালু হলে লগইন (Login with Google/অ্যাকাউন্ট) বেছে নিন; লগইন হলে বেরিয়ে আসুন (/quit বা Ctrl+C দুবার)।"; HOME="$(pdir "$name")" "$BIN"; fi
+  if [ "${#LOGIN[@]}" -gt 0 ]; then HOME="$(pdir "$name")" runbin "${LOGIN[@]}"
+  else echo "চালু হলে লগইন (Login with Google/অ্যাকাউন্ট) বেছে নিন; লগইন হলে বেরিয়ে আসুন (/quit বা Ctrl+C দুবার)।"; HOME="$(pdir "$name")" runbin; fi
   echo "$name" >> "$(ordf)"; rm -f "$(coolf "$name")"
   echo "✓ অ্যাকাউন্ট '$name' যোগ হয়েছে। যত খুশি আরও যোগ করুন — সীমা শেষ হলে নিজে পরেরটায় যাবে।"
 }
@@ -107,7 +111,7 @@ cmd_task() {
   cd "$(proj)" || true
   while n=$(pick); do
     echo "▸ অ্যাকাউন্ট '$n' দিয়ে চলছে"
-    HOME="$(pdir "$n")" "$BIN" "${HL[@]}" "$prompt" 2>&1 | tee "$tmp"; rc=${PIPESTATUS[0]}
+    HOME="$(pdir "$n")" runbin "${HL[@]}" "$prompt" 2>&1 | tee "$tmp"; rc=${PIPESTATUS[0]}
     if [ "$rc" -ne 0 ] && sed 's/\x1b\[[0-9;?]*[ -\/]*[@-~]//g' "$tmp" | grep -qiE "$(limre)"; then
       mark_limit "$n"; SKIP="$SKIP $n"; echo "↻ পরের অ্যাকাউন্টে যাচ্ছি…"; continue
     fi
@@ -130,9 +134,9 @@ cmd_run() {
     elif [ "$first" -eq 0 ] && [ "${IA[0]:-}" = "-" ]; then args=(); fi
     echo "▸ অ্যাকাউন্ট '$n' ($CLI)"
     if ! command -v script >/dev/null 2>&1; then
-      HOME="$(pdir "$n")" "$BIN" "${args[@]}"; rc=$?; rm -f "$log"; return "$rc"
+      HOME="$(pdir "$n")" runbin "${args[@]}"; rc=$?; rm -f "$log"; return "$rc"
     fi
-    local q; q=$(printf '%q ' "$BIN" "${args[@]}")
+    local q; q=$(printf '%q ' $(binlaunch) "${args[@]}")
     HOME="$(pdir "$n")" script -qefc "$q" "$log" &
     spid=$!
     ( off=0; re=$(limre)
@@ -153,21 +157,23 @@ cmd_run() {
   none_ready_msg; return 75
 }
 
-# ---- ব্রাউজারে: ttyd দিয়ে ট্যাবে টার্মিনাল; ভেতরে ইনস্টল/লগইন/চ্যাট সব চলে (লগইনের লিংক BROWSER দিয়ে ব্রাউজারে খোলে) ----
+# ---- ব্রাউজারে চ্যাট-পর্দা: Termux-এ cliweb.js (শুধু 127.0.0.1) চালু; অ্যাপ ব্রাউজারের ট্যাবে খোলে ----
 cmd_web() {
   local mode="$1" cli="$2" port="$3" pw="$4"
   [ -n "$pw" ] || die "পাসওয়ার্ড নেই"
   setcli "$cli"
   termux-wake-lock 2>/dev/null
-  command -v ttyd >/dev/null 2>&1 || { echo "▸ ttyd ইনস্টল"; pkg install -y ttyd || die "ttyd ইনস্টল হয়নি"; }
-  pkill -f "ttyd .*-p $port " 2>/dev/null; sleep 1
-  setsid nohup ttyd -W -i 127.0.0.1 -p "$port" -c "tb:$pw" -t fontSize=15 bash -lc "export BROWSER=termux-open-url; \"$ROOT/cliw\" $mode $cli; echo; echo '— শেষ। আবার চালাতে ব্রাউজারের বাটন চাপুন —'; exec bash -l" >/dev/null 2>&1 &
-  sleep 3
+  command -v node >/dev/null 2>&1 || { echo "▸ Node.js ইনস্টল"; pkg install -y nodejs || die "Node.js ইনস্টল হয়নি"; }
+  command -v script >/dev/null 2>&1 || { echo "▸ util-linux (script) ইনস্টল"; pkg install -y util-linux || die "util-linux ইনস্টল হয়নি"; }
+  ensure   # CLI ইনস্টল না থাকলে এখানে (Termux-এর পর্দায়) ইনস্টল হয়
+  [ -f "$ROOT/cliweb.js" ] || die "cliweb.js পাওয়া যায়নি — অ্যাপ থেকে আবার বাটন চাপুন"
+  pkill -f "[c]liweb.js $port" 2>/dev/null; sleep 1
+  CLIWEB_PW="$pw" CLIW_REAL_HOME="$REAL_HOME" setsid nohup node "$ROOT/cliweb.js" "$port" >"$ROOT/cliweb.log" 2>&1 &
+  sleep 2
   if curl -s -o /dev/null --max-time 5 -u "tb:$pw" "http://127.0.0.1:$port/"; then
-    echo "✓ $cli টার্মিনাল চালু — ব্রাউজারে ফিরছি"
-    # Termux থেকে ব্রাউজার অ্যাপ সামনে আনা (অ্যাপ নিজে ট্যাব খোলে); লগইন ও কমান্ড এখন থেকে ব্রাউজারেই
-    am start --user 0 -n com.rahcare.termuxbrowser/.MainActivity >/dev/null 2>&1 || am start -n com.rahcare.termuxbrowser/.MainActivity >/dev/null 2>&1 || echo "ব্রাউজারে নিজে ফিরুন — ট্যাব খোলা আছে"
-  else die "ttyd চালু হয়নি — উপরের ত্রুটি দেখুন"; fi
+    echo "✓ $cli চ্যাট চালু — ব্রাউজারে ফিরছি"
+    am start --user 0 -n com.rahcare.termuxbrowser/.MainActivity >/dev/null 2>&1 || am start -n com.rahcare.termuxbrowser/.MainActivity >/dev/null 2>&1 || echo "ব্রাউজারে নিজে ফিরুন — চ্যাট ট্যাব খোলা আছে"
+  else cat "$ROOT/cliweb.log" 2>/dev/null | tail -5; die "চ্যাট-সার্ভার চালু হয়নি — উপরের ত্রুটি দেখুন"; fi
 }
 
 case "${1:-}" in

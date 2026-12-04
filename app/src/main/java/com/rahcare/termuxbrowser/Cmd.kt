@@ -331,8 +331,8 @@ object Store {
             out.filter { it.id == "d17" }.forEach { o -> defaults.firstOrNull { it.id == "d17" }?.let { n -> o.script = n.script } }
             changed = true
         }
-        // v23: CLI বাটন Termux-পর্দায় (ttyd চালু) গিয়ে অটো-ব্রাউজারে ফেরে — আগের ব্যাকগ্রাউন্ড স্ক্রিপ্ট বদলে নতুনটা
-        if (sp(c).getInt("ver", 1) < 23) {
+        // v24: CLI বাটন Termux-পর্দায় চ্যাট-সার্ভার চালু করে অটো-ব্রাউজারে ফেরে (টার্মিনাল নয়, চ্যাট-পর্দা) — আগের ব্যাকগ্রাউন্ড স্ক্রিপ্ট বদলে নতুনটা
+        if (sp(c).getInt("ver", 1) < 24) {
             out.filter { it.id.startsWith("cli_") && it.id != "cli_ls" }.forEach { o -> defaults.firstOrNull { it.id == o.id }?.let { n -> o.script = n.script; o.title = n.title; o.background = n.background } }
             changed = true
         }
@@ -344,7 +344,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 23)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 24)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 

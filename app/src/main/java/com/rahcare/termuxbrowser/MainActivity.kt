@@ -999,7 +999,7 @@ class MainActivity : Activity() {
     }
 
     /** ttyd চালু হলে (পোর্ট ৭৬৮১ খুললে) নতুন ট্যাবে টার্মিনাল খোলে */
-    private fun waitWebTerm(port: Int = 7681) {
+    private fun waitWebTerm(port: Int = 7681, path: String = "/") {
         Thread {
             var up = false
             for (i in 1..120) {
@@ -1008,7 +1008,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (up) {
                     val ex = tabs.firstOrNull { it.url.startsWith("http://127.0.0.1:$port") }
-                    if (ex != null) { select(ex); ex.web.reload() } else { newTab(null); go("http://127.0.0.1:$port/") }
+                    if (ex != null) { select(ex); ex.web.loadUrl("http://127.0.0.1:$port$path"); ex.web.reload() } else { newTab(null); go("http://127.0.0.1:$port$path") }
                 }
                 else Toast.makeText(this, "ওয়েব-টার্মিনাল চালু হয়নি — কাজের ট্যাবে ত্রুটি দেখুন", Toast.LENGTH_LONG).show()
             }
@@ -1193,7 +1193,7 @@ class MainActivity : Activity() {
         val run = if (cmd.id == "d12" || cliPort != null) cmd.copy(script = cmd.script.replace("@@WEBPW@@", webPw())) else cmd
         val (job, err) = Runner.run(this, run)
         if (err == null && cmd.id == "d12") waitWebTerm()
-        if (err == null && cliPort != null) waitWebTerm(cliPort)   // CLI বাটন: টার্মিনাল চালু হলে ব্রাউজারের ট্যাবে খোলে
+        if (err == null && cliPort != null) waitWebTerm(cliPort, CliAgents.webPath(cmd.id))   // CLI বাটন: টার্মিনাল চালু হলে ব্রাউজারের ট্যাবে খোলে
         if (err == null && (cmd.id == "d10" || cmd.id == "d17") && job != null) openX11WhenReady(job)
         if (err != null) AlertDialog.Builder(this).setTitle("চালানো যায়নি").setMessage(err).setPositiveButton("ঠিক আছে", null).show()
         else if (job != null) openJobTab(job)

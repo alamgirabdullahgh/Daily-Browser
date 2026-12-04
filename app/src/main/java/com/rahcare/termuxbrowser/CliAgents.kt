@@ -15,7 +15,8 @@ object CliAgents {
     /** cliw স্ক্রিপ্ট Termux-এ লিখে দেয় (প্রতিবার অ্যাপের সংস্করণে হালনাগাদ) */
     fun snippet(c: Context): String {
         val b64 = Base64.encodeToString(c.assets.open("cliw.sh").use { it.readBytes() }, Base64.NO_WRAP)
-        return "mkdir -p \"\$HOME/.tb/cli\"\necho '$b64' | base64 -d > $W\nchmod +x $W\n"
+        val w64 = Base64.encodeToString(c.assets.open("cliweb.js").use { it.readBytes() }, Base64.NO_WRAP)
+        return "mkdir -p \"\$HOME/.tb/cli\"\necho '$b64' | base64 -d > $W\nchmod +x $W\necho '$w64' | base64 -d > \"\$HOME/.tb/cli/cliweb.js\"\n"
     }
 
     private val clis = listOf(
@@ -26,24 +27,25 @@ object CliAgents {
         Triple("copilot", "🐙 GitHub Copilot CLI", "Copilot"),
     )
 
-    /** প্রতিটি CLI-র ব্রাউজার-টার্মিনালের পোর্ট (শুধু 127.0.0.1); "অ্যাকাউন্ট যোগ" আলাদা পোর্টে, যাতে চলমান চ্যাট বন্ধ না হয় */
-    private val ports = mapOf("gemini" to 7691, "claude" to 7692, "codex" to 7693, "qwen" to 7694, "copilot" to 7695)
+    /** সব CLI-র একটাই ব্রাউজার-চ্যাট পোর্ট (শুধু 127.0.0.1); ট্যাবের ঠিকানার # অংশে কোন CLI আর লগইন লাগবে কিনা থাকে */
+    const val WEB_PORT = 7690
 
-    /** কমান্ডের আইডি থেকে ব্রাউজার-টার্মিনালের পোর্ট (CLI বাটন না হলে null) */
-    fun webPort(cmdId: String): Int? {
-        if (!cmdId.startsWith("cli_")) return null
-        val p = cmdId.removePrefix("cli_")
-        val id = p.substringBeforeLast('_'); val kind = p.substringAfterLast('_')
-        val base = ports[id] ?: return null
-        return when (kind) { "run" -> base; "add" -> base + 100; else -> null }
+    /** কমান্ডের আইডি থেকে চ্যাট-পোর্ট (CLI বাটন না হলে null) */
+    fun webPort(cmdId: String): Int? = if (cmdId.startsWith("cli_") && cmdId != "cli_ls") WEB_PORT else null
+
+    /** কমান্ডের আইডি থেকে ট্যাবে খোলার পথ: #gemini অথবা #gemini+login */
+    fun webPath(cmdId: String): String {
+        if (!cmdId.startsWith("cli_")) return ""
+        val p = cmdId.removePrefix("cli_"); val id = p.substringBeforeLast('_'); val kind = p.substringAfterLast('_')
+        return "/#" + id + if (kind == "add") "+login" else ""
     }
 
-    /** ডিফল্ট বাটন: চাপলে আগের মতো Termux-এর পর্দায় গিয়ে ttyd চালু হয়, তারপর নিজে থেকে ব্রাউজারে ফিরে ট্যাবে টার্মিনাল খোলে — ইনস্টল, লগইন ও চ্যাট সব সেখানেই; পাসওয়ার্ড অ্যাপ বসায় (@@WEBPW@@) */
+    /** ডিফল্ট বাটন: চাপলে আগের মতো Termux-এর পর্দায় গিয়ে চ্যাট-সার্ভার চালু হয়, তারপর নিজে থেকে ব্রাউজারে ফিরে ট্যাবে চ্যাট-পর্দা (টার্মিনাল নয়) খোলে — লগইনের লিংক, লেখা ও উত্তর সব সেখানেই; পাসওয়ার্ড অ্যাপ বসায় (@@WEBPW@@) */
     val cmds: List<Cmd> = clis.flatMap { (id, title, _) ->
-        val p = ports.getValue(id)
+        val p = WEB_PORT
         listOf(
             Cmd("cli_${id}_run", "$title — ব্রাউজারে চালু (Termux ঘুরে অটো-ফেরত; লগইন + চ্যাট, অটো-সুইচ)", "$MARK\n$W web run $id $p @@WEBPW@@", false),
-            Cmd("cli_${id}_add", "$title — ＋ অ্যাকাউন্ট যোগ (ব্রাউজারে লগইন)", "$MARK\n$W web add $id ${p + 100} @@WEBPW@@", false),
+            Cmd("cli_${id}_add", "$title — ＋ অ্যাকাউন্ট যোগ (ব্রাউজারে লগইন)", "$MARK\n$W web add $id $p @@WEBPW@@", false),
         )
     } + Cmd("cli_ls", "📋 CLI অ্যাকাউন্ট তালিকা ও অবস্থা", "$MARK\n$W ls")
 }
