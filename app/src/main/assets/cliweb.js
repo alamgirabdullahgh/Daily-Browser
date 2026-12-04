@@ -86,7 +86,7 @@ async function login(req, res) {
   const w = x => { try { p.stdin.write(x); } catch (_) {} };
   let finishing = false, okSent = false;
   const finish = () => { if (finishing) return; finishing = true; w('\x03'); setTimeout(() => w('\x03'), 500); setTimeout(() => w('/quit\r'), 1100); setTimeout(() => { try { p.kill('SIGTERM'); } catch (_) {} }, 9000); };
-  logins.set(id, { p, w, finish }); ev(res, { t: 'id', id, name });
+  logins.set(id, { p, w, finish }); ev(res, { t: 'id', id, name }); ev(res, { t: 'out', text: '▸ ' + CLIS[cli] + ' চালু হচ্ছে… (প্রথমবার ইনস্টলে কয়েক মিনিট লাগতে পারে)' });
   const seen = new Set(); let buf = '';
   const out = d => {
     const s = strip(d.toString()); buf = (buf + s).slice(-6000);
@@ -123,7 +123,7 @@ function prune(cli) {
 }
 function cliwRun(args) { return new Promise(r => cp.execFile(CLIW, args, { env: Object.assign({}, process.env, { CLIW_REAL_HOME: HOME }), timeout: 20000 }, (e, o, er) => r(strip(String(o || '') + String(er || ''))))); }
 
-const VER = 6; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
+const VER = 7; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
 http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/ver') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(String(VER)); }
   if (!auth(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="cli"' }); return res.end(); }
@@ -134,6 +134,7 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && u === '/api/send') return send(req, res);
     if (req.method === 'POST' && u === '/api/login') return login(req, res);
     if (req.method === 'POST' && u === '/api/input') return input(req, res);
+    if (req.method === 'POST' && u === '/api/authcode') { const b = await body(req); const code = String(b.code || '').trim(); const ids = [...logins.keys()]; const l = ids.length ? logins.get(ids[ids.length - 1]) : null; if (!l || !code) { res.writeHead(404); return res.end('no'); } l.w(code + '\r'); res.writeHead(200); return res.end('ok'); }
     if (req.method === 'POST' && u === '/api/rm') { const b = await body(req); if (CLIS[b.cli] && /^[\w.-]+$/.test(b.name || '')) await cliwRun(['rm', b.cli, b.name]); res.writeHead(200); return res.end('ok'); }
     if (req.method === 'POST' && u === '/api/prune') { const b = await body(req); if (CLIS[b.cli]) prune(b.cli); res.writeHead(200); return res.end('ok'); }
     if (req.method === 'POST' && u === '/api/reset') { const b = await body(req); if (CLIS[b.cli]) await cliwRun(['reset', b.cli]); res.writeHead(200); return res.end('ok'); }
@@ -174,7 +175,7 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 </style></head><body>
 <header><select id="cli"></select><span class="pill" id="acc"></span><span class="sp"></span>
 <button class="btn" id="login">＋ লগইন</button><button class="btn" id="clr" title="নতুন চ্যাট">🗑</button></header>
-<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৬)</div></div>
+<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৭)</div></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
 window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};
@@ -190,7 +191,7 @@ function fmt(t){const parts=t.split(/\`\`\`/);return parts.map((p,i)=>{if(i%2){r
 function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':'a');d.innerHTML=fmt(text);$('#chat').appendChild(d);scroll();return d}
 function scroll(){const c=$('#chat');c.scrollTop=c.scrollHeight}
 function render(){const c=cur();H[c]=H[c]||load(c);$('#chat').innerHTML='';
- if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৬</small></div>';
+ if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৭</small></div>';
  H[c].forEach(m=>add(m.role,m.text));hdr()}
 const okn=c=>S.clis[c].accounts.filter(x=>x.ok).length;
 let pruneArm=false;
@@ -239,7 +240,7 @@ function startLogin(){
   d.querySelector('#lgpw').value='';if(!ok){n.textContent='✗ পাসওয়ার্ড জমা হয়নি';return}
   run(d,c,em)}}
 async function run(d,c,email){
- const br=BR();if(email&&br){try{br.arm(email)}catch(e){}}
+ const br=BR();if(br){try{br.arm(email||'')}catch(e){}}
  d.innerHTML='<b>'+esc(S.clis[c].title)+' — লগইন'+(email?' ('+esc(email)+')':' (Google)')+'</b>\\n<span class="st" id="lg1">শুরু হচ্ছে… (প্রথমবার ইনস্টলে কয়েক মিনিট লাগতে পারে)</span><div id="lk"></div><div class="row"><button class="btn" id="lfin">লগইন হয়ে গেছে ✓</button><button class="btn" id="lcan">বাদ</button></div>';
  LG={id:null,d:d};lgSet();scroll();
  const post=o=>fetch('/api/input',{method:'POST',credentials:'include',body:JSON.stringify(Object.assign({id:LG&&LG.id},o))}).catch(()=>{});
@@ -251,7 +252,7 @@ async function run(d,c,email){
   if(e.t==='id'){LG.id=e.id}
   else if(e.t==='out'){last=e.text;if(!ok&&!hint)d.querySelector('#lg1').textContent=e.text.slice(-400)}
   else if(e.t==='url'){hint=true;const a=document.createElement('a');a.href=e.url;a.target='_blank';a.textContent='👉 Google লগইন পাতা খুলুন';d.querySelector('#lk').appendChild(a);
-   d.querySelector('#lg1').textContent=email?'লিংকে চাপুন — Google-এর পাতায় জিমেইল-পাসওয়ার্ড নিজে বসবে। কোড দেখালে নিচের চ্যাট-ঘরে লিখে পাঠান।':'লিংকে চাপুন, Google-এ অ্যাকাউন্ট বেছে নিন। কোড দেখালে নিচের চ্যাট-ঘরে লিখে পাঠান। লগইন হলে নিজেই শেষ হবে।'}
+   d.querySelector('#lg1').textContent=(email?'লিংকে চাপুন — Google-এর পাতায় জিমেইল-পাসওয়ার্ড নিজে বসবে। ':'লিংকে চাপুন, Google-এ অ্যাকাউন্ট বেছে নিন। ')+'সাইন-ইন শেষে কোড নিজে চ্যাটে চলে আসবে; না এলে কোডটা কপি করে নিচের চ্যাট-ঘরে লিখে পাঠান।'}
   else if(e.t==='ok'){ok=true;d.querySelector('#lg1').textContent='✓ লগইন ধরা পড়েছে — শেষ করা হচ্ছে…'}
  })}catch(e){d.querySelector('#lg1').textContent='✗ সংযোগ কেটে গেছে: '+e.message}
  clearTimeout(wd);if(br){try{br.disarm()}catch(e){}}

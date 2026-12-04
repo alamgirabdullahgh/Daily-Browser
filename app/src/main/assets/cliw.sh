@@ -39,7 +39,7 @@ ensure() {
 
 # Termux-এ "#!/usr/bin/env node" শিবাং কখনো "bad interpreter" দেয় — তাই node দিয়ে সরাসরি চালাই
 binlaunch() { local f; f=$(command -v "$BIN"); if [ -f "$f" ] && head -n1 "$f" 2>/dev/null | grep -q '^#!.*env node'; then echo "node $f"; else echo "$f"; fi; }
-runbin() { local BL; read -ra BL <<<"$(binlaunch)"; "${BL[@]}" "$@"; }
+runbin() { local BL; read -ra BL <<<"$(binlaunch)"; if [ "$CLI" = gemini ]; then export GOOGLE_GENAI_USE_GCA=true; fi; "${BL[@]}" "$@"; }
 
 pdir()  { echo "$ROOT/p/$CLI/$1"; }
 ordf()  { echo "$ROOT/order.$CLI"; }
@@ -81,6 +81,8 @@ cmd_add() {
   if [ -z "$name" ]; then while [ -d "$(pdir "a$i")" ]; do i=$((i+1)); done; name="a$i"; fi
   [ -d "$(pdir "$name")" ] && die "'$name' নামে অ্যাকাউন্ট আগেই আছে"
   mkdir -p "$(pdir "$name")"; link_shared "$(pdir "$name")"
+  # লগইনের মেনুতে আটকে না থেকে সরাসরি "Google দিয়ে লগইন" (লিংক+কোড) ধাপে যাওয়ার জন্য
+  if [ "$CLI" = gemini ]; then mkdir -p "$(pdir "$name")/.gemini"; [ -f "$(pdir "$name")/.gemini/settings.json" ] || echo '{"security":{"auth":{"selectedType":"oauth-personal"}}}' > "$(pdir "$name")/.gemini/settings.json"; fi
   echo "▸ নতুন অ্যাকাউন্ট '$name' — লগইন করুন (এই অ্যাকাউন্টের নিজস্ব আলাদা লগইন)"
   cd "$REAL_HOME" || true
   if [ "${#LOGIN[@]}" -gt 0 ]; then HOME="$(pdir "$name")" runbin "${LOGIN[@]}"

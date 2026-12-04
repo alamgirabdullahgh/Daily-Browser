@@ -687,7 +687,10 @@ class MainActivity : Activity() {
                 if (t.deskReport && u.startsWith("http")) { t.deskReport = false; reportDesk(t) }
                 // সাইটভেদে অটো-ক্লিক (যেমন claude.ai-এর অনুমতি-কার্ড) — সব AutoClick.kt-তে; স্ক্রিপ্ট নিজেই হোস্ট যাচাই করে
                 if (clickOn()) AutoClick.pageJs(u)?.let { js -> v.evaluateJavascript(js, null) }
-                CliLogin.onPage(this@MainActivity, u, v) { m -> Toast.makeText(this@MainActivity, m, Toast.LENGTH_LONG).show() }
+                if (CliLogin.onPage(this@MainActivity, u, v, webPw()) { m -> Toast.makeText(this@MainActivity, m, Toast.LENGTH_LONG).show() }) {
+                    // Google কোড-পাতা থেকে কোড CLI-তে গেছে — চ্যাট-ট্যাবে ফেরা
+                    tabs.firstOrNull { it.url.startsWith("http://127.0.0.1:${CliAgents.WEB_PORT}/") }?.let { select(it) }
+                }
                 AutoLogin.onPage(this@MainActivity, t.site, u, v) { m -> Toast.makeText(this@MainActivity, m, Toast.LENGTH_LONG).show() }
                 // ওয়ার্কস্পেস-ট্যাবে Google সাইন-ইনের ধাপ (Sign in to Vids / Cancel / Skip) অটো-ক্লিক; Vids-এর "computer-এ যান" পেজে শুধু এই ট্যাবে ডেস্কটপ
                 if (clickOn()) AutoClick.workspaceJs(u)?.let { js ->
