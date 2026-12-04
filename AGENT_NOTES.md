@@ -66,3 +66,7 @@
 - headless: `cliw task <cli> "কাজ"`; ফোল্ডার: `cliw project <পথ>`; `cliw ls|use|rm|reset`।
 - Runner.run স্ক্রিপ্টে `@@CLIW@@` থাকলে cliw ইনস্টল-অংশ বসায়। ফ্ল্যাগ (-p, -i, exec, login) gemini/qwen/copilot/codex --help থেকে যাচাই; claude-র ফ্ল্যাগ (-p) যাচাই হয়নি।
 - ঝুঁকি: Claude Code ও Codex নেটিভ বাইনারি দেয়, Termux (Android)-এ চলবে কিনা ফোনে দেখা বাকি; Gemini/Qwen/Copilot জাভাস্ক্রিপ্ট-ভিত্তিক।
+
+## CLI বাটনের প্রবাহ (সর্বশেষ সিদ্ধান্ত — মালিকের নির্দেশে)
+- ব্যাকগ্রাউন্ডে সরাসরি ttyd চালানো Termux-এ ঝামেলা করে (ইনস্টলে আটকে যায়)। তাই: বাটন চাপলে **আগের মতো Termux-এর পর্দায়** গিয়ে ttyd ইনস্টল/চালু (`cliw web run|add`) → শেষে Termux থেকে `am start` দিয়ে **নিজে ব্রাউজারে ফেরা** → অ্যাপ (waitWebTerm) ট্যাবে টার্মিনাল খোলে → লগইন ও কমান্ড সব ব্রাউজারেই।
+- CLI কমান্ডগুলো এখন `background=false`; Store মাইগ্রেশন ver 23। ফোনে পরীক্ষা বাকি।

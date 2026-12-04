@@ -158,11 +158,16 @@ cmd_web() {
   local mode="$1" cli="$2" port="$3" pw="$4"
   [ -n "$pw" ] || die "পাসওয়ার্ড নেই"
   setcli "$cli"
+  termux-wake-lock 2>/dev/null
   command -v ttyd >/dev/null 2>&1 || { echo "▸ ttyd ইনস্টল"; pkg install -y ttyd || die "ttyd ইনস্টল হয়নি"; }
   pkill -f "ttyd .*-p $port " 2>/dev/null; sleep 1
-  nohup ttyd -W -i 127.0.0.1 -p "$port" -c "tb:$pw" -t fontSize=15 bash -lc "export BROWSER=termux-open-url; \"$ROOT/cliw\" $mode $cli; echo; echo '— শেষ। আবার চালাতে ব্রাউজারের বাটন চাপুন —'; exec bash -l" >/dev/null 2>&1 &
+  setsid nohup ttyd -W -i 127.0.0.1 -p "$port" -c "tb:$pw" -t fontSize=15 bash -lc "export BROWSER=termux-open-url; \"$ROOT/cliw\" $mode $cli; echo; echo '— শেষ। আবার চালাতে ব্রাউজারের বাটন চাপুন —'; exec bash -l" >/dev/null 2>&1 &
   sleep 3
-  if curl -s -o /dev/null --max-time 5 -u "tb:$pw" "http://127.0.0.1:$port/"; then echo "✓ $cli টার্মিনাল চালু — ব্রাউজারে ট্যাব খুলছে"; else die "ttyd চালু হয়নি — উপরের ত্রুটি দেখুন"; fi
+  if curl -s -o /dev/null --max-time 5 -u "tb:$pw" "http://127.0.0.1:$port/"; then
+    echo "✓ $cli টার্মিনাল চালু — ব্রাউজারে ফিরছি"
+    # Termux থেকে ব্রাউজার অ্যাপ সামনে আনা (অ্যাপ নিজে ট্যাব খোলে); লগইন ও কমান্ড এখন থেকে ব্রাউজারেই
+    am start --user 0 -n com.rahcare.termuxbrowser/.MainActivity >/dev/null 2>&1 || am start -n com.rahcare.termuxbrowser/.MainActivity >/dev/null 2>&1 || echo "ব্রাউজারে নিজে ফিরুন — ট্যাব খোলা আছে"
+  else die "ttyd চালু হয়নি — উপরের ত্রুটি দেখুন"; fi
 }
 
 case "${1:-}" in

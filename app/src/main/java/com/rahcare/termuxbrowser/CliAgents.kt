@@ -38,12 +38,12 @@ object CliAgents {
         return when (kind) { "run" -> base; "add" -> base + 100; else -> null }
     }
 
-    /** ডিফল্ট বাটন: চাপলে Termux-এ ttyd চালু হয়ে ব্রাউজারের ট্যাবে টার্মিনাল খোলে — ইনস্টল, লগইন ও চ্যাট সব সেখানেই; পাসওয়ার্ড অ্যাপ বসায় (@@WEBPW@@) */
+    /** ডিফল্ট বাটন: চাপলে আগের মতো Termux-এর পর্দায় গিয়ে ttyd চালু হয়, তারপর নিজে থেকে ব্রাউজারে ফিরে ট্যাবে টার্মিনাল খোলে — ইনস্টল, লগইন ও চ্যাট সব সেখানেই; পাসওয়ার্ড অ্যাপ বসায় (@@WEBPW@@) */
     val cmds: List<Cmd> = clis.flatMap { (id, title, _) ->
         val p = ports.getValue(id)
         listOf(
-            Cmd("cli_${id}_run", "$title — ব্রাউজারে চালু (লগইন + চ্যাট, অটো-সুইচ)", "$MARK\n$W web run $id $p @@WEBPW@@", true),
-            Cmd("cli_${id}_add", "$title — ＋ অ্যাকাউন্ট যোগ (ব্রাউজারে লগইন)", "$MARK\n$W web add $id ${p + 100} @@WEBPW@@", true),
+            Cmd("cli_${id}_run", "$title — ব্রাউজারে চালু (Termux ঘুরে অটো-ফেরত; লগইন + চ্যাট, অটো-সুইচ)", "$MARK\n$W web run $id $p @@WEBPW@@", false),
+            Cmd("cli_${id}_add", "$title — ＋ অ্যাকাউন্ট যোগ (ব্রাউজারে লগইন)", "$MARK\n$W web add $id ${p + 100} @@WEBPW@@", false),
         )
     } + Cmd("cli_ls", "📋 CLI অ্যাকাউন্ট তালিকা ও অবস্থা", "$MARK\n$W ls")
 }
