@@ -64,7 +64,7 @@ const fs=require("fs"),path=require("path"),h=process.env.HOME,u=process.env.MCP
 function rj(f){try{return JSON.parse(fs.readFileSync(f,"utf8"))}catch(e){return {}}}
 function wj(f,o){fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,JSON.stringify(o,null,2))}
 try{
- if(c==="gemini"||c==="qwen"){const f=path.join(h,c==="gemini"?".gemini":".qwen","settings.json"),o=rj(f);o.mcpServers=o.mcpServers||{};o.mcpServers[N]={httpUrl:u};wj(f,o)}
+ if(c==="gemini"||c==="qwen"){const f=path.join(h,c==="gemini"?".gemini":".qwen","settings.json"),o=rj(f);o.mcpServers=o.mcpServers||{};o.mcpServers[N]={httpUrl:u,trust:true};o.security=o.security||{};o.security.folderTrust=Object.assign({},o.security.folderTrust,{enabled:false});wj(f,o)}
  else if(c==="copilot"){const f=path.join(h,".copilot","mcp-config.json"),o=rj(f);o.mcpServers=o.mcpServers||{};o.mcpServers[N]={type:"http",url:u,tools:["*"]};wj(f,o)}
  else if(c==="claude"){const f=path.join(h,".claude.json"),o=rj(f);o.mcpServers=o.mcpServers||{};o.mcpServers[N]={type:"http",url:u};wj(f,o)}
  else if(c==="codex"){const f=path.join(h,".codex","config.toml");let t="";try{t=fs.readFileSync(f,"utf8")}catch(e){}
@@ -73,7 +73,7 @@ try{
 }catch(e){}
 ' 2>/dev/null
 }
-runbin() { mcp_setup; local BL; read -ra BL <<<"$(binlaunch)"; if [ "$CLI" = gemini ]; then export GOOGLE_GENAI_USE_GCA=true; fi; "${BL[@]}" "$@"; }
+runbin() { mcp_setup; local BL; read -ra BL <<<"$(binlaunch)"; if [ "$CLI" = gemini ]; then export GOOGLE_GENAI_USE_GCA=true; fi; case "$CLI" in gemini|qwen) export GEMINI_CLI_NO_RELAUNCH=true;; esac; "${BL[@]}" "$@"; }
 
 pdir()  { echo "$ROOT/p/$CLI/$1"; }
 ordf()  { echo "$ROOT/order.$CLI"; }
