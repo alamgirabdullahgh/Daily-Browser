@@ -24,8 +24,9 @@ setcli() {
     claude)  PKG=@anthropic-ai/claude-code; BIN=claude; HL=(-p);     IA=();     LOGIN=();;
     codex)   PKG=@openai/codex;          BIN=codex;   HL=(exec);     IA=();     LOGIN=(login --device-auth);;
     qwen)    PKG=@qwen-code/qwen-code;   BIN=qwen;    HL=(-p);       IA=(-i);   LOGIN=();;
+    agy)     PKG=@bash0816/agy-termux;   BIN=agy;     HL=(--print-timeout 5m -p); IA=(); LOGIN=();;
     copilot) PKG=@github/copilot;        BIN=copilot; HL=(-p);       IA=(-);    LOGIN=(login);;
-    *) die "অচেনা CLI: $CLI (gemini claude codex qwen copilot)";;
+    *) die "অচেনা CLI: $CLI (gemini claude codex qwen copilot agy)";;
   esac
 }
 
@@ -49,9 +50,12 @@ bin_ok() { local BL; command -v "$BIN" >/dev/null 2>&1 || return 1; read -ra BL 
 npmflags() { [ "$CLI" = codex ] && echo "--os=linux --cpu=arm64"; }
 ensure() {
   if command -v node >/dev/null 2>&1; then node_fix; fi
+  if [ "$CLI" = agy ] && ! [ -e "${PREFIX:-/data/data/com.termux/files/usr}/glibc" ]; then
+    echo "▸ glibc ইনস্টল (Antigravity-র জন্য)"; pkg install -y glibc-repo >/dev/null 2>&1; pkg install -y glibc >/dev/null 2>&1 || die "glibc ইনস্টল হয়নি"
+  fi
   if [ "$CLI" = codex ] && ! command -v proot >/dev/null 2>&1; then echo "▸ proot ইনস্টল (Codex-এর ইন্টারনেট-সংযোগের জন্য)"; pkg install -y proot >/dev/null 2>&1 || echo "(proot বসানো যায়নি — Codex ইন্টারনেটে পৌঁছাতে নাও পারে)"; fi
   if command -v "$BIN" >/dev/null 2>&1; then
-    [ "$CLI" = codex ] || return 0
+    case "$CLI" in codex|agy) ;; *) return 0;; esac
     bin_ok && return 0
     echo "▸ $BIN চলছে না — নেটিভ অংশসহ আবার ইনস্টল হচ্ছে"
   else
@@ -61,6 +65,14 @@ ensure() {
   fi
   npm install -g "$PKG" $(npmflags) || die "$PKG ইনস্টল হয়নি"
   command -v "$BIN" >/dev/null 2>&1 || die "$BIN ইনস্টলের পরও পাওয়া যায়নি (এই CLI এই ফোনে চলে না হতে পারে)"
+  if [ "$CLI" = agy ] && ! bin_ok; then
+    if [ -t 0 ]; then
+      echo ""; echo "⚠ সতর্কতা: Google-এর শর্তে তৃতীয় পক্ষের টুল দিয়ে Antigravity ব্যবহার নিষিদ্ধ বলা আছে; আগে এমন টুল ব্যবহারে অ্যাকাউন্ট স্থগিত হওয়ার ঘটনা ঘটেছে। আলাদা/কম-গুরুত্বের Google অ্যাকাউন্ট ব্যবহার করুন।"
+      echo "▸ এখন agy নিজে অনুমতি চাইবে (Google-এর অফিসিয়াল বাইনারি নামানো + এই ফোনের জন্য সামঞ্জস্য-বদল)। রাজি হলে y দিন:"
+      "$(command -v agy)" --version
+    fi
+    bin_ok || die "agy চালু হয়নি। Termux-এ বাটন আবার চাপুন ও অনুমতিতে y দিন (না হলে স্ক্রিনশট দিন)"
+  fi
   if [ "$CLI" = codex ] && ! bin_ok; then
     local BL; read -ra BL <<<"$(binlaunch)"; die "codex এই ফোনে চলছে না: $(timeout 30 "${BL[@]}" --version 2>&1 | head -2)"
   fi
@@ -104,7 +116,7 @@ until_of() { cat "$(coolf "$1")" 2>/dev/null || echo 0; }
 mark_limit() { echo $(( $(date +%s) + COOL )) > "$(coolf "$1")"; echo "⚠ অ্যাকাউন্ট '$1' এর সীমা শেষ — $((COOL/3600)) ঘণ্টা বিশ্রামে" >&2; }
 
 link_shared() {   # git/ssh পরিচয় সব প্রোফাইলে একই থাকুক
-  for f in .gitconfig .ssh .git-credentials; do
+  for f in .gitconfig .ssh .git-credentials .agy-termux; do
     [ -e "$REAL_HOME/$f" ] && [ ! -e "$1/$f" ] && ln -s "$REAL_HOME/$f" "$1/$f"
   done
 }
@@ -148,7 +160,7 @@ cmd_add() {
 
 cmd_ls() {
   local c now n u; now=$(date +%s)
-  for c in ${1:-gemini claude codex qwen copilot}; do
+  for c in ${1:-gemini claude codex qwen copilot agy}; do
     setcli "$c"; local list; list=$(names); [ -z "$list" ] && { echo "$c: (অ্যাকাউন্ট নেই)"; continue; }
     echo "$c:"; for n in $list; do u=$(until_of "$n")
       if [ "$u" -gt "$now" ]; then echo "  $n  ⏳ সীমা শেষ — $(( (u-now)/60 + 1 )) মিনিট পরে খুলবে"; else echo "  $n  ✓ প্রস্তুত"; fi
@@ -220,6 +232,7 @@ credfound() {
   local d="$1" m="${2:-}" a=() extra=()
   [ -n "$m" ] && a=(-newer "$m")
   [ "$CLI" = copilot ] && extra=(-o -name config.json)
+  [ "$CLI" = agy ] && extra=(-o \( -ipath '*antigravity*' \( -iname '*cred*' -o -iname '*token*' -o -iname '*oauth*' -o -iname '*auth*' \) \))
   [ -n "$(find "$d" -maxdepth 4 \( -name node_modules -o -name cache \) -prune -o -type f \( -name oauth_creds.json -o -name .credentials.json -o -name credentials.json -o -name auth.json -o -name hosts.json -o -name apps.json "${extra[@]}" \) "${a[@]}" -print -quit 2>/dev/null)" ]
 }
 has_ready() { local n; for n in $(names); do credfound "$(pdir "$n")" && return 0; done; return 1; }

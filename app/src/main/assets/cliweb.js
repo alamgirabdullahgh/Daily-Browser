@@ -5,7 +5,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), cp = r
 const PORT = parseInt(process.argv[2] || '7690', 10), PW = process.env.CLIWEB_PW || '';
 const HOME = process.env.CLIW_REAL_HOME || process.env.HOME, ROOT = path.join(HOME, '.tb/cli');
 const CLIW = process.env.CLIW_BIN || path.join(ROOT, 'cliw');
-const CLIS = { gemini: '💎 Gemini', claude: '🟠 Claude Code', codex: '🟢 ChatGPT (Codex)', qwen: '🟣 Qwen', copilot: '🐙 Copilot' };
+const CLIS = { gemini: '💎 Gemini', claude: '🟠 Claude Code', codex: '🟢 ChatGPT (Codex)', qwen: '🟣 Qwen', copilot: '🐙 Copilot', agy: '🌌 Antigravity' };
 const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)|\x1b[()][0-9A-B]|\r/g;
 const strip = s => s.replace(ANSI, '');
 const logins = new Map(); let lid = 0;
@@ -17,7 +17,7 @@ function accounts(cli) {
   const now = Date.now() / 1000;
   return names.filter(n => fs.existsSync(path.join(ROOT, 'p', cli, n))).map(n => {
     let u = 0; try { u = parseInt(fs.readFileSync(path.join(ROOT, 'cool', cli + '.' + n), 'utf8'), 10) || 0; } catch (_) {}
-    return { name: n, ready: u <= now, waitMin: u > now ? Math.ceil((u - now) / 60) : 0, ok: credFound(path.join(ROOT, 'p', cli, n), 0) };
+    return { name: n, ready: u <= now, waitMin: u > now ? Math.ceil((u - now) / 60) : 0, ok: credFound(path.join(ROOT, 'p', cli, n), 0, cli) };
   });
 }
 function state() {
@@ -64,7 +64,7 @@ async function send(req, res) {
   const env = Object.assign({}, process.env, { CLIW_REAL_HOME: HOME, NO_COLOR: '1', FORCE_COLOR: '0', TERM: 'dumb' });
   const p = cp.spawn(CLIW, ['task', cli, buildPrompt(text, b.history)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const out = d => ev(res, { t: 'out', text: strip(d.toString()) });
-  if (cli === 'gemini') ev(res, { t: 'out', text: '▸ ⚠ Google ১৮ জুন ২০২৬ থেকে Gemini CLI-তে ব্যক্তিগত Google লগইন বন্ধ করেছে, তাই উত্তর না-ও আসতে পারে। ChatGPT (Codex) বেছে নিন।\n' });
+  if (cli === 'gemini') ev(res, { t: 'out', text: '▸ ⚠ Google ১৮ জুন ২০২৬ থেকে Gemini CLI-তে ব্যক্তিগত Google লগইন বন্ধ করেছে, তাই উত্তর না-ও আসতে পারে। ChatGPT (Codex) বা Antigravity বেছে নিন।\n' });
   p.stdout.on('data', out); p.stderr.on('data', out);
   // প্রতি ৪ সেকেন্ডে জানায় কোন প্রক্রিয়া চলছে (দেরি কোথায় আটকাচ্ছে বোঝার জন্য)
   ev(res, { t: 'hb', text: 'সার্ভার বার্তা পেয়েছে ' + new Date().toTimeString().slice(0, 8) });
@@ -81,14 +81,14 @@ function freeName(cli) {
   let ord = []; try { ord = fs.readFileSync(path.join(ROOT, 'order.' + cli), 'utf8').split('\n'); } catch (_) {}
   let i = 1; while (used.includes('a' + i) || ord.includes('a' + i)) i++; return 'a' + i;
 }
-function credFound(dir, since) {
+function credFound(dir, since, cli) {
   const rx = /^(oauth_creds|credentials|\.credentials|auth|hosts|apps|config)\.json$/;
   const walk = (d, depth) => {
     let es = []; try { es = fs.readdirSync(d); } catch (_) { return false; }
     for (const name of es) {
       if (name === 'node_modules' || name === 'cache') continue;
       const f = path.join(d, name); let st; try { st = fs.statSync(f); } catch (_) { continue; }
-      if (st.isFile()) { if (rx.test(name) && st.mtimeMs >= since - 1000) return true; }
+      if (st.isFile()) { if ((rx.test(name) || (cli === 'agy' && /antigravity/i.test(f) && /(cred|token|oauth|auth)/i.test(name))) && st.mtimeMs >= since - 1000) return true; }
       else if (st.isDirectory() && depth < 3 && walk(f, depth + 1)) return true;
     }
     return false;
@@ -117,11 +117,11 @@ async function login(req, res) {
     if (cli === 'codex') { const m = buf.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4,6}\b/); if (m && !seen.has('code:' + m[0])) { seen.add('code:' + m[0]); ev(res, { t: 'code', code: m[0] }); } }
   };
   p.stdout.on('data', out); p.stderr.on('data', out);
-  const timer = setInterval(() => { if (!okSent && !finishing && credFound(dir, started)) { okSent = true; ev(res, { t: 'ok' }); setTimeout(finish, 2500); } }, 2000);
+  const timer = setInterval(() => { if (!okSent && !finishing && credFound(dir, started, cli)) { okSent = true; ev(res, { t: 'ok' }); setTimeout(finish, 2500); } }, 2000);
   const done = code => {
     clearInterval(timer); logins.delete(id);
     // cliw add শেষ হওয়ার আগে মারা গেলেও (সফল লগইন হলে) অ্যাকাউন্ট তালিকায় তুলে দিই
-    let ok = credFound(dir, started);
+    let ok = credFound(dir, started, cli);
     if (ok) { let ord = ''; try { ord = fs.readFileSync(path.join(ROOT, 'order.' + cli), 'utf8'); } catch (_) {} if (!ord.split('\n').includes(name)) { try { fs.appendFileSync(path.join(ROOT, 'order.' + cli), name + '\n'); } catch (_) {} } }
     else { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }   // অসমাপ্ত লগইনের ফাঁকা ফোল্ডার সাফ
     ev(res, { t: 'end', code, ok }); try { res.end(); } catch (_) {}
@@ -138,15 +138,15 @@ async function input(req, res) {
 }
 function prune(cli) {
   let ord = []; try { ord = fs.readFileSync(path.join(ROOT, 'order.' + cli), 'utf8').split('\n').filter(Boolean); } catch (_) {}
-  const keep = ord.filter(n => credFound(path.join(ROOT, 'p', cli, n), 0));
+  const keep = ord.filter(n => credFound(path.join(ROOT, 'p', cli, n), 0, cli));
   for (const n of ord) if (!keep.includes(n)) { try { fs.rmSync(path.join(ROOT, 'p', cli, n), { recursive: true, force: true }); } catch (_) {} }
   try { fs.writeFileSync(path.join(ROOT, 'order.' + cli), keep.join('\n') + (keep.length ? '\n' : '')); } catch (_) {}
   let dirs = []; try { dirs = fs.readdirSync(path.join(ROOT, 'p', cli)); } catch (_) {}
-  for (const d of dirs) if (!keep.includes(d) && !credFound(path.join(ROOT, 'p', cli, d), 0)) { try { fs.rmSync(path.join(ROOT, 'p', cli, d), { recursive: true, force: true }); } catch (_) {} }
+  for (const d of dirs) if (!keep.includes(d) && !credFound(path.join(ROOT, 'p', cli, d), 0, cli)) { try { fs.rmSync(path.join(ROOT, 'p', cli, d), { recursive: true, force: true }); } catch (_) {} }
 }
 function cliwRun(args) { return new Promise(r => cp.execFile(CLIW, args, { env: Object.assign({}, process.env, { CLIW_REAL_HOME: HOME }), timeout: 20000 }, (e, o, er) => r(strip(String(o || '') + String(er || ''))))); }
 
-const VER = 17; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
+const VER = 18; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
 http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/ver') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(String(VER)); }
   if (!auth(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="cli"' }); return res.end(); }
@@ -199,7 +199,7 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 </style></head><body>
 <header><select id="cli"></select><span class="pill" id="acc"></span><span class="sp"></span>
 <button class="btn" id="login">＋ লগইন</button><button class="btn" id="clr" title="নতুন চ্যাট">🗑</button></header>
-<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ১৭)</div></div>
+<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ১৮)</div></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
 window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};
@@ -215,7 +215,7 @@ function fmt(t){const parts=t.split(/\`\`\`/);return parts.map((p,i)=>{if(i%2){r
 function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':'a');d.innerHTML=fmt(text);$('#chat').appendChild(d);scroll();return d}
 function scroll(){const c=$('#chat');c.scrollTop=c.scrollHeight}
 function render(){const c=cur();H[c]=H[c]||load(c);$('#chat').innerHTML='';
- if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ১৭</small></div>';
+ if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ১৮</small></div>';
  H[c].forEach(m=>add(m.role,m.text));hdr()}
 const okn=c=>S.clis[c].accounts.filter(x=>x.ok).length;
 let pruneArm=false;
