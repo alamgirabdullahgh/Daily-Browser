@@ -999,11 +999,18 @@ class MainActivity : Activity() {
     }
 
     /** ttyd চালু হলে (পোর্ট ৭৬৮১ খুললে) নতুন ট্যাবে টার্মিনাল খোলে */
-    private fun waitWebTerm(port: Int = 7681, path: String = "/") {
+    private fun waitWebTerm(port: Int = 7681, path: String = "/", ver: Int? = null) {
         Thread {
             var up = false
             for (i in 1..120) {
-                try { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 400) }; up = true; break } catch (_: Exception) { Thread.sleep(1000) }
+                try {
+                    if (ver == null) { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 400) }; up = true; break }
+                    // পুরনো সার্ভার তখনও চলতে পারে — শুধু পোর্ট খোলা দেখে নয়, নতুন সংস্করণ (/ver) না আসা পর্যন্ত অপেক্ষা
+                    val c = java.net.URL("http://127.0.0.1:$port/ver").openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 500; c.readTimeout = 800
+                    val body = try { if (c.responseCode == 200) c.inputStream.bufferedReader().readText().trim() else "" } finally { c.disconnect() }
+                    if (body == ver.toString()) { up = true; break } else Thread.sleep(1000)
+                } catch (_: Exception) { Thread.sleep(1000) }
             }
             runOnUiThread {
                 if (up) {
@@ -1193,7 +1200,7 @@ class MainActivity : Activity() {
         val run = if (cmd.id == "d12" || cliPort != null) cmd.copy(script = cmd.script.replace("@@WEBPW@@", webPw())) else cmd
         val (job, err) = Runner.run(this, run)
         if (err == null && cmd.id == "d12") waitWebTerm()
-        if (err == null && cliPort != null) waitWebTerm(cliPort, CliAgents.webPath(cmd.id))   // CLI বাটন: টার্মিনাল চালু হলে ব্রাউজারের ট্যাবে খোলে
+        if (err == null && cliPort != null) waitWebTerm(cliPort, CliAgents.webPath(cmd.id), CliAgents.WEB_VER)   // CLI বাটন: টার্মিনাল চালু হলে ব্রাউজারের ট্যাবে খোলে
         if (err == null && (cmd.id == "d10" || cmd.id == "d17") && job != null) openX11WhenReady(job)
         if (err != null) AlertDialog.Builder(this).setTitle("চালানো যায়নি").setMessage(err).setPositiveButton("ঠিক আছে", null).show()
         else if (job != null) openJobTab(job)
