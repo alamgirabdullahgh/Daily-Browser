@@ -194,6 +194,49 @@ cmd_run() {
 }
 
 # ---- ব্রাউজারে চ্যাট-পর্দা: Termux-এ cliweb.js (শুধু 127.0.0.1) চালু; অ্যাপ ব্রাউজারের ট্যাবে খোলে ----
+# লগইন-ফাইল আছে কিনা (cliweb.js-এর credFound-এর মতো); $2 দিলে শুধু ওই মার্কার-ফাইলের চেয়ে নতুনগুলো
+credfound() {
+  local d="$1" m="${2:-}" a=() extra=()
+  [ -n "$m" ] && a=(-newer "$m")
+  [ "$CLI" = copilot ] && extra=(-o -name config.json)
+  [ -n "$(find "$d" -maxdepth 4 \( -name node_modules -o -name cache \) -prune -o -type f \( -name oauth_creds.json -o -name .credentials.json -o -name credentials.json -o -name auth.json -o -name hosts.json -o -name apps.json "${extra[@]}" \) "${a[@]}" -print -quit 2>/dev/null)" ]
+}
+has_ready() { local n; for n in $(names); do credfound "$(pdir "$n")" && return 0; done; return 1; }
+
+# Termux-এর পর্দাতেই লগইন: CLI চালু → লিংক চেপে ব্রাউজারে সাইন-ইন → কোড এখানে পেস্ট → লগইন ধরা পড়লেই নিজে বেরিয়ে আসে
+term_login() {
+  local name i=1 mk wp
+  while [ -d "$(pdir "a$i")" ]; do i=$((i+1)); done; name="a$i"
+  mkdir -p "$(pdir "$name")"; link_shared "$(pdir "$name")"
+  if [ "$CLI" = gemini ]; then mkdir -p "$(pdir "$name")/.gemini"; [ -f "$(pdir "$name")/.gemini/settings.json" ] || echo '{"security":{"auth":{"selectedType":"oauth-personal"}}}' > "$(pdir "$name")/.gemini/settings.json"; fi
+  mk="$ROOT/.lg.$$"; : > "$mk"; sleep 1
+  echo ""
+  echo "════════ $CLI — লগইন (Termux-এ) ════════"
+  echo "১) নিচে লিংক এলে সেটা চেপে ব্রাউজারে খুলুন (বা কপি করে ব্রাউজারে দিন)"
+  echo "২) Google-এ সাইন-ইন করুন; কোড দেখালে কপি করুন"
+  echo "৩) এই পর্দায় ফিরে কোডটা পেস্ট করে Enter চাপুন"
+  echo "লগইন ধরা পড়লে নিজে থেকেই ব্রাউজারে চ্যাট খুলবে।"
+  echo "════════════════════════════════════════"
+  cd "$REAL_HOME" || true
+  (
+    while sleep 2; do
+      if credfound "$(pdir "$name")" "$mk"; then
+        sleep 3; pkill -TERM -P $$ -f "(^node .*|/)$BIN( |\$)" 2>/dev/null; sleep 2; pkill -KILL -P $$ -f "(^node .*|/)$BIN( |\$)" 2>/dev/null; break
+      fi
+    done
+  ) &
+  wp=$!
+  if [ "${#LOGIN[@]}" -gt 0 ]; then HOME="$(pdir "$name")" NO_BROWSER=true BROWSER=true GEMINI_CLI_NO_RELAUNCH=true runbin "${LOGIN[@]}"
+  else HOME="$(pdir "$name")" NO_BROWSER=true BROWSER=true GEMINI_CLI_NO_RELAUNCH=true runbin; fi
+  kill "$wp" 2>/dev/null; wait "$wp" 2>/dev/null
+  if credfound "$(pdir "$name")" "$mk"; then
+    echo "$name" >> "$(ordf)"; rm -f "$(coolf "$name")" "$mk"
+    echo "✓ লগইন হয়েছে — অ্যাকাউন্ট '$name' যোগ হলো"
+  else
+    rm -rf "$(pdir "$name")" "$mk"; die "লগইন সম্পন্ন হয়নি। আবার বাটন চাপুন।"
+  fi
+}
+
 cmd_web() {
   local mode="$1" cli="$2" port="$3" pw="$4"
   [ -n "$pw" ] || die "পাসওয়ার্ড নেই"
@@ -202,6 +245,7 @@ cmd_web() {
   command -v node >/dev/null 2>&1 || { echo "▸ Node.js ইনস্টল"; pkg install -y nodejs || die "Node.js ইনস্টল হয়নি"; }
   command -v script >/dev/null 2>&1 || { echo "▸ util-linux (script) ইনস্টল"; pkg install -y util-linux || die "util-linux ইনস্টল হয়নি"; }
   ensure   # CLI ইনস্টল না থাকলে এখানে (Termux-এর পর্দায়) ইনস্টল হয়
+  if [ "$mode" = add ] || ! has_ready; then term_login; fi   # অ্যাকাউন্ট না থাকলে (বা "যোগ") আগে এখানেই লগইন
   [ -f "$ROOT/cliweb.js" ] || die "cliweb.js পাওয়া যায়নি — অ্যাপ থেকে আবার বাটন চাপুন"
   pkill -f "[c]liweb.js $port" 2>/dev/null; sleep 1
   CLIWEB_PW="$pw" CLIW_REAL_HOME="$REAL_HOME" setsid nohup node "$ROOT/cliweb.js" "$port" >"$ROOT/cliweb.log" 2>&1 &
