@@ -89,3 +89,4 @@
 - MainActivity: Tab.aid (tab_N), `agentHost` (AgentHost), onCreate-এ AgentBrowser.start।
 - CliAgents.snippet `$HOME/.tb/cli/browser-mcp.url` লেখে; cliw.sh `mcp_setup` (runbin-এর শুরুতে) প্রতিটি CLI-র কনফিগে সার্ভার বসায়: gemini/qwen `settings.json` httpUrl; copilot `mcp-config.json`; claude `.claude.json`; codex `config.toml` url।
 - বাকি/অজানা: কোন CLI-র কোন সংস্করণ HTTP MCP নেয় তা ফোনে দেখা; file upload টুল নেই; browser_lock/ওভারলে নেই; এই পরিবেশে Android SDK নেই বলে কম্পাইল যাচাই CI-তে।
+- সংস্করণ ৯: v8-এ cliweb.js-এর পাতা-স্ক্রিপ্টে `\n` টেমপ্লেট-লিটারেলে আসল নতুন লাইন হয়ে JS স্ট্রিং ভেঙে দিত ("চ্যাট-পাতার স্ক্রিপ্ট চালু হয়নি") — `\\n` করা হয়েছে। শিক্ষা: cliweb.js বদলালে সার্ভার চালিয়ে পাতার <script> `node --check` ও playwright-এ `window.__ok` যাচাই করো। Termux-এর node ভাঙা হলে cliw `node_fix` নিজে pkg upgrade করে।

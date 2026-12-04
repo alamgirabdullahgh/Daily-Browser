@@ -126,7 +126,7 @@ function prune(cli) {
 }
 function cliwRun(args) { return new Promise(r => cp.execFile(CLIW, args, { env: Object.assign({}, process.env, { CLIW_REAL_HOME: HOME }), timeout: 20000 }, (e, o, er) => r(strip(String(o || '') + String(er || ''))))); }
 
-const VER = 8; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
+const VER = 9; // CliAgents.WEB_VER-এর সাথে মিলিয়ে রাখুন — অ্যাপ এটা দেখে নতুন সার্ভার চালু হয়েছে কিনা বোঝে
 http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/ver') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(String(VER)); }
   if (!auth(req)) { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="cli"' }); return res.end(); }
@@ -179,7 +179,7 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 </style></head><body>
 <header><select id="cli"></select><span class="pill" id="acc"></span><span class="sp"></span>
 <button class="btn" id="login">＋ লগইন</button><button class="btn" id="clr" title="নতুন চ্যাট">🗑</button></header>
-<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৮)</div></div>
+<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৯)</div></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
 window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};
@@ -195,7 +195,7 @@ function fmt(t){const parts=t.split(/\`\`\`/);return parts.map((p,i)=>{if(i%2){r
 function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':'a');d.innerHTML=fmt(text);$('#chat').appendChild(d);scroll();return d}
 function scroll(){const c=$('#chat');c.scrollTop=c.scrollHeight}
 function render(){const c=cur();H[c]=H[c]||load(c);$('#chat').innerHTML='';
- if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৮</small></div>';
+ if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৯</small></div>';
  H[c].forEach(m=>add(m.role,m.text));hdr()}
 const okn=c=>S.clis[c].accounts.filter(x=>x.ok).length;
 let pruneArm=false;
@@ -251,7 +251,7 @@ async function run(d,c,email){
  d.querySelector('#lfin').onclick=()=>{post({finish:true});d.querySelector('#lg1').textContent='শেষ করা হচ্ছে…'};
  d.querySelector('#lcan').onclick=()=>{post({finish:true});d.querySelector('#lg1').textContent='বাদ দেওয়া হলো'};
  let ok=false,hint=false,last='';
- const wd=setTimeout(()=>{if(!hint&&LG){const l=d.querySelector('#lg1');if(l)l.textContent='⏳ ২৫ সেকেন্ডেও লিংক আসেনি। CLI-র আসল আউটপুট আনছি…';fetch('/api/loginlog',{credentials:'include'}).then(r=>r.text()).then(t=>{l.textContent='⏳ লিংক আসেনি। CLI-র আসল আউটপুট (স্ক্রিনশট পাঠান):\n'+t.slice(-700)}).catch(()=>{})}},25000);
+ const wd=setTimeout(()=>{if(!hint&&LG){const l=d.querySelector('#lg1');if(l)l.textContent='⏳ ২৫ সেকেন্ডেও লিংক আসেনি। CLI-র আসল আউটপুট আনছি…';fetch('/api/loginlog',{credentials:'include'}).then(r=>r.text()).then(t=>{l.textContent='⏳ লিংক আসেনি। CLI-র আসল আউটপুট (স্ক্রিনশট পাঠান):\\n'+t.slice(-700)}).catch(()=>{})}},25000);
  try{await ndjson('/api/login',{cli:c},e=>{
   if(e.t==='id'){LG.id=e.id}
   else if(e.t==='out'){last=e.text;if(!ok&&!hint)d.querySelector('#lg1').textContent=e.text.slice(-400)}
