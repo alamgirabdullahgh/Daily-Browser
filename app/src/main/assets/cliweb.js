@@ -129,7 +129,7 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 </style></head><body>
 <header><select id="cli"></select><span class="pill" id="acc"></span><span class="sp"></span>
 <button class="btn" id="login">＋ লগইন</button><button class="btn" id="clr" title="নতুন চ্যাট">🗑</button></header>
-<div id="chat"></div>
+<div id="chat"><div class="empty">লোড হচ্ছে… (চ্যাট সংস্করণ ৪)</div></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
 window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};
@@ -145,12 +145,12 @@ function fmt(t){const parts=t.split(/\`\`\`/);return parts.map((p,i)=>{if(i%2){r
 function add(role,text){const d=document.createElement('div');d.className='m '+(role==='user'?'u':'a');d.innerHTML=fmt(text);$('#chat').appendChild(d);scroll();return d}
 function scroll(){const c=$('#chat');c.scrollTop=c.scrollHeight}
 function render(){const c=cur();H[c]=H[c]||load(c);$('#chat').innerHTML='';
- if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।</div>';
+ if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।<br><small>সংস্করণ ৪</small></div>';
  H[c].forEach(m=>add(m.role,m.text));hdr()}
 function hdr(){const k=S&&S.clis[cur()];if(!k)return;const a=k.accounts;$('#acc').textContent=a.length?a.map(x=>x.name+(x.ready?' ✓':' ⏳'+x.waitMin+'মি')).join(' · '):'অ্যাকাউন্ট নেই'}
 async function refresh(){S=await (await fetch('/api/state',{credentials:'include'})).json();hdr()}
 async function init(){await refresh();const sel=$('#cli');sel.innerHTML=Object.keys(S.clis).map(k=>'<option value="'+k+'">'+S.clis[k].title+'</option>').join('');
- const h=(location.hash||'').replace('#','').split('+');if(S.clis[h[0]])sel.value=h[0];render();
+ const h=(location.hash||'').replace('#','').split('+');if(S.clis[h[0]])sel.value=h[0];render();window.__ok=1;
  if(h[1]==='login'||(!S.clis[cur()].accounts.length))setTimeout(startLogin,300)}
 $('#cli').onchange=()=>{render();if(!S.clis[cur()].accounts.length)startLogin()};
 async function ndjson(url,body,on){const r=await fetch(url,{method:'POST',credentials:'include',body:JSON.stringify(body)});const rd=r.body.getReader(),dc=new TextDecoder();let b='';
@@ -185,4 +185,8 @@ function grow(){const t=$('#t');t.style.height='auto';t.style.height=Math.min(t.
 $('#t').oninput=grow;
 $('#t').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!/Android|iPhone/i.test(navigator.userAgent)){e.preventDefault();sendMsg()}};
 init();
+</script>
+<script>
+setTimeout(function(){if(!window.__ok){var c=document.getElementById('chat');
+c.innerHTML='<div style="padding:16px;color:#c62828;line-height:1.7">✗ চ্যাট-পাতার স্ক্রিপ্ট চালু হয়নি।<br>অ্যাপ নতুন সংস্করণে হালনাগাদ করে Termux-এ গিয়ে CLI বাটন আবার চাপুন (পুরনো সার্ভার চলছে হতে পারে)। তবুও না হলে এই লেখার স্ক্রিনশট পাঠান।<br><small>ব্রাউজার: '+navigator.userAgent+'</small></div>'}},3000);
 </script></body></html>`;
