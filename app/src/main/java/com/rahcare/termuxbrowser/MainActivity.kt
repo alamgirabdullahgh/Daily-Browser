@@ -34,6 +34,7 @@ import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 
 class Tab(val web: WebView) {
+    val aid: String = AgentBrowser.nextId()   // Browser MCP-র ট্যাব আইডি (tab_N)
     var title = "নতুন ট্যাব"
     var url = ""
     var jobKey: String? = null // কমান্ডের নিজস্ব ট্যাব হলে কাজের চাবি
@@ -71,6 +72,17 @@ class MainActivity : Activity() {
 
     private val tabs = mutableListOf<Tab>()
     private var cur: Tab? = null
+
+    /** Browser MCP (AgentBrowser) যে ট্যাবগুলো চালায় — সব কল মেইন থ্রেডে আসে */
+    private val agentHost = object : AgentHost {
+        override fun snapshot(): List<AgentTab> = tabs.map { AgentTab(it.aid, it.title, it.web.url ?: it.url, it === cur, it.sleepUrl.isNotEmpty()) }
+        override fun webOf(id: String?): WebView? = (if (id == null) cur else tabs.firstOrNull { it.aid == id })?.web
+        override fun open(url: String, fresh: Boolean): String? {
+            val c = cur
+            return if (fresh || c == null || c.jobKey != null) newTab(url).aid else { c.web.loadUrl(url); c.aid }
+        }
+        override fun activate(id: String) { tabs.firstOrNull { it.aid == id }?.let { if (it !== cur) select(it) } }
+    }
     private var desktop = false
     private lateinit var content: FrameLayout
     private lateinit var address: EditText
@@ -173,6 +185,7 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         desktop = Store.prefs(this).getBoolean("desktop", false)
         autoSwitch = Store.prefs(this).getBoolean("autoswitch", true)
+        AgentBrowser.start(this, agentHost)   // CLI-দের ব্রাউজার-হাত (127.0.0.1:7691)
         Sites.ensureReserve(this)            // রিজার্ভ ওয়ার্কস্পেস (তালিকার উপরে, অটো সুইচের বাইরে)
         RemoteRules.load(this); RemoteRules.refresh(this, true)   // রিপোর অটো-ক্লিক নিয়ম
 

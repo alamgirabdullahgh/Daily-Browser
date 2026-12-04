@@ -81,3 +81,11 @@
 - AntiGem (Santoshkurmi/antigem, GPL-3) পড়ে শেখা: Claude Code-এর লগইন TUI-তে নয়, `claude -p --input-format stream-json --output-format stream-json` কন্ট্রোল প্রোটোকলে — `initialize` → `claude_authenticate {loginWithClaudeAi}` → manualUrl/automaticUrl → `claude_oauth_callback {authorizationCode,state}` → `claude_oauth_wait_for_completion` (agy_ide_bridge/pkg/claude/account.go)। Claude-র লগইন এখনো আমাদের এখানে TUI-ভিত্তিক (cliw add) — এটাই পরের কাজ।
 - অটো-হিল (সংস্করণ ৭-এর পর): অ্যাপ আপডেট হলেও Termux-এ পুরনো cliweb চলতে পারে (শুধু CLI বাটন চাপলে নতুনটা ওঠে)। এখন চ্যাট-পাতা (127.0.0.1:7690) লোড হলে MainActivity.healStaleCliServer /ver দেখে; WEB_VER না মিললে ওই CLI-র "চালু" কমান্ড নিজে চালায় (cliw web পুরনো সার্ভার pkill করে নতুন তোলে, ব্রাউজারে ফেরে)। ২ মিনিটে একবারের বেশি নয়। ফোনে পরীক্ষা বাকি।
 - সংস্করণ ৮: Gemini লগইনে ফোনে লিংক আসছিল না (কনটেইনারে আসে)। ফোনের কারণ অজানা, তাই: GEMINI_CLI_NO_RELAUNCH=true, ১২ সেকেন্ডে লিংক না এলে Enter, CLI-র কাঁচা আউটপুট ROOT/login.log-এ (GET /api/loginlog, বেসিক-অথ), ২৫ সেকেন্ডে লিংক না এলে চ্যাটে সেই আউটপুট দেখায়। অ্যাপ চালু থাকলে /ver ৮ না হলে সার্ভার নিজে নতুন করে ওঠে (healStaleCliServer)।
+
+## Browser MCP (AgentBrowser.kt) — লেখা, ফোনে পরীক্ষা বাকি (ধাপ ১ ও ২)
+- লক্ষ্য: CLI-রা (Gemini/Claude/Codex/Qwen/Copilot) নিজে এজেন্ট নয়; cliw-এর মাধ্যমে এগুলো অ্যাপের ব্রাউজার ট্যাব মানুষের মতো চালায়।
+- AgentBrowser.kt: শুধু 127.0.0.1:7691, ঠিকানায় গোপন চাবি (`/mcp/<চাবি>`, প্রথম চালুতে বানিয়ে prefs `agent_browser`-এ)। MCP Streamable-HTTP (JSON-RPC)। টুল: browser_list_tabs, open_url, switch_tab, read_page, find, get_page_text, form_input, computer (screenshot/left_click/double_click/type/key/scroll/scroll_to/wait)।
+- পেজ বোঝা: assets/browser-mcp/page-agent.js (AntiGem থেকে, GPL-3; licenses/ দেখুন) — ref_N। ক্লিক = আসল MotionEvent, স্ক্রিনশট = WebView আঁকা (≤১৫৬৮px)।
+- MainActivity: Tab.aid (tab_N), `agentHost` (AgentHost), onCreate-এ AgentBrowser.start।
+- CliAgents.snippet `$HOME/.tb/cli/browser-mcp.url` লেখে; cliw.sh `mcp_setup` (runbin-এর শুরুতে) প্রতিটি CLI-র কনফিগে সার্ভার বসায়: gemini/qwen `settings.json` httpUrl; copilot `mcp-config.json`; claude `.claude.json`; codex `config.toml` url।
+- বাকি/অজানা: কোন CLI-র কোন সংস্করণ HTTP MCP নেয় তা ফোনে দেখা; file upload টুল নেই; browser_lock/ওভারলে নেই; এই পরিবেশে Android SDK নেই বলে কম্পাইল যাচাই CI-তে।

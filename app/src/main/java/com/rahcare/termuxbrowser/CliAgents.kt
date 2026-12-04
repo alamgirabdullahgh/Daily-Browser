@@ -16,7 +16,8 @@ object CliAgents {
     fun snippet(c: Context): String {
         val b64 = Base64.encodeToString(c.assets.open("cliw.sh").use { it.readBytes() }, Base64.NO_WRAP)
         val w64 = Base64.encodeToString(c.assets.open("cliweb.js").use { it.readBytes() }, Base64.NO_WRAP)
-        return "mkdir -p \"\$HOME/.tb/cli\"\necho '$b64' | base64 -d > $W\nchmod +x $W\necho '$w64' | base64 -d > \"\$HOME/.tb/cli/cliweb.js\"\n"
+        return "mkdir -p \"\$HOME/.tb/cli\"\necho '$b64' | base64 -d > $W\nchmod +x $W\necho '$w64' | base64 -d > \"\$HOME/.tb/cli/cliweb.js\"\n" +
+            "echo 'http://127.0.0.1:${AgentBrowser.PORT}/mcp/${AgentBrowser.token}' > \"\$HOME/.tb/cli/browser-mcp.url\"\n"
     }
 
     private val clis = listOf(

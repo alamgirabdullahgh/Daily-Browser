@@ -39,7 +39,25 @@ ensure() {
 
 # Termux-এ "#!/usr/bin/env node" শিবাং কখনো "bad interpreter" দেয় — তাই node দিয়ে সরাসরি চালাই
 binlaunch() { local f; f=$(command -v "$BIN"); if [ -f "$f" ] && head -n1 "$f" 2>/dev/null | grep -q '^#!.*env node'; then echo "node $f"; else echo "$f"; fi; }
-runbin() { local BL; read -ra BL <<<"$(binlaunch)"; if [ "$CLI" = gemini ]; then export GOOGLE_GENAI_USE_GCA=true; fi; "${BL[@]}" "$@"; }
+# Browser MCP: অ্যাপের ব্রাউজার-হাত (127.0.0.1:7691) প্রতিটি CLI-র কনফিগে বসায় (HOME = প্রোফাইলের)। ঠিকানা অ্যাপ লেখে: $ROOT/browser-mcp.url
+mcp_setup() {
+  local u; u=$(cat "$ROOT/browser-mcp.url" 2>/dev/null); [ -n "$u" ] || return 0
+  command -v node >/dev/null 2>&1 || return 0
+  MCPURL="$u" MCPCLI="$CLI" node -e '
+const fs=require("fs"),path=require("path"),h=process.env.HOME,u=process.env.MCPURL,c=process.env.MCPCLI,N="daily-browser";
+function rj(f){try{return JSON.parse(fs.readFileSync(f,"utf8"))}catch(e){return {}}}
+function wj(f,o){fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,JSON.stringify(o,null,2))}
+try{
+ if(c==="gemini"||c==="qwen"){const f=path.join(h,c==="gemini"?".gemini":".qwen","settings.json"),o=rj(f);o.mcpServers=o.mcpServers||{};o.mcpServers[N]={httpUrl:u};wj(f,o)}
+ else if(c==="copilot"){const f=path.join(h,".copilot","mcp-config.json"),o=rj(f);o.mcpServers=o.mcpServers||{};o.mcpServers[N]={type:"http",url:u,tools:["*"]};wj(f,o)}
+ else if(c==="claude"){const f=path.join(h,".claude.json"),o=rj(f);o.mcpServers=o.mcpServers||{};o.mcpServers[N]={type:"http",url:u};wj(f,o)}
+ else if(c==="codex"){const f=path.join(h,".codex","config.toml");let t="";try{t=fs.readFileSync(f,"utf8")}catch(e){}
+  t=t.replace(/\n?\[mcp_servers\.daily-browser\][^\[]*/g,"");fs.mkdirSync(path.dirname(f),{recursive:true});
+  fs.writeFileSync(f,t.replace(/\s*$/,"")+"\n\n[mcp_servers.daily-browser]\nurl = \""+u+"\"\n")}
+}catch(e){}
+' 2>/dev/null
+}
+runbin() { mcp_setup; local BL; read -ra BL <<<"$(binlaunch)"; if [ "$CLI" = gemini ]; then export GOOGLE_GENAI_USE_GCA=true; fi; "${BL[@]}" "$@"; }
 
 pdir()  { echo "$ROOT/p/$CLI/$1"; }
 ordf()  { echo "$ROOT/order.$CLI"; }
