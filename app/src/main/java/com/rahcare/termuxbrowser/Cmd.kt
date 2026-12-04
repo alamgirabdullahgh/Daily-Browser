@@ -342,6 +342,10 @@ object Store {
             out.filter { it.id.startsWith("cli_") && it.id.endsWith("_run") }.forEach { o -> defaults.firstOrNull { it.id == o.id }?.let { n -> o.title = n.title } }
             changed = true
         }
+        // v26: Gemini CLI বাটন বাদ (ব্যক্তিগত Google লগইন বন্ধ; তার জায়গায় Antigravity)
+        if (sp(c).getInt("ver", 1) < 26) {
+            if (out.removeAll { it.id.startsWith("cli_gemini_") }) changed = true
+        }
         for (d in defaults) if (d.id !in seen && out.none { it.id == d.id }) { out.add(d.copy()); changed = true }
         if (changed) save(c, out)
         return out
@@ -350,7 +354,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 25)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 26)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 

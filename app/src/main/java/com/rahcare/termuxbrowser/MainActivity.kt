@@ -1028,7 +1028,7 @@ class MainActivity : Activity() {
         if (!u.startsWith(base)) return
         val now = System.currentTimeMillis()
         if (now - healAt < 120_000L) return
-        val cli = u.substringAfter("#", "gemini").substringBefore("+").ifEmpty { "gemini" }
+        val cli = u.substringAfter("#", "codex").substringBefore("+").ifEmpty { "codex" }.let { if (it == "gemini") "codex" else it }
         Thread {
             val cur = try {
                 val c = java.net.URL(base + "ver").openConnection() as java.net.HttpURLConnection

@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.Base64
 
 /**
- * AI CLI বাটন (Gemini, Claude, Codex/ChatGPT, Qwen, Copilot): লগইন-ভিত্তিক, API কী নয়।
+ * AI CLI বাটন (Antigravity, Claude, Codex/ChatGPT, Qwen, Copilot): লগইন-ভিত্তিক, API কী নয়।
  * প্রতিটি অ্যাকাউন্ট Termux-এ আলাদা HOME-প্রোফাইল (assets/cliw.sh), একটা CLI-তে যত খুশি অ্যাকাউন্ট;
  * সীমা শেষ হলে cliw নিজে পরের অ্যাকাউন্টে সুইচ করে। স্ক্রিপ্টে MARK থাকলে Runner সেটার জায়গায় cliw ইনস্টল-অংশ বসায়।
  */
@@ -21,7 +21,6 @@ object CliAgents {
     }
 
     private val clis = listOf(
-        Triple("gemini", "💎 Gemini CLI", "Gemini"),
         Triple("claude", "🟠 Claude Code", "Claude"),
         Triple("codex", "🟢 ChatGPT (Codex CLI)", "ChatGPT"),
         Triple("qwen", "🟣 Qwen Code", "Qwen"),
@@ -33,12 +32,12 @@ object CliAgents {
     const val WEB_PORT = 7690
 
     /** cliweb.js-এর VER-এর সাথে মেলাতে হবে; অ্যাপ নতুন সংস্করণের সার্ভার না আসা পর্যন্ত ট্যাব খোলে না (পুরনো সার্ভার চলতে থাকলে ভুল পাতা খুলত) */
-    const val WEB_VER = 18
+    const val WEB_VER = 19
 
     /** কমান্ডের আইডি থেকে চ্যাট-পোর্ট (CLI বাটন না হলে null) */
     fun webPort(cmdId: String): Int? = if (cmdId.startsWith("cli_") && cmdId != "cli_ls") WEB_PORT else null
 
-    /** কমান্ডের আইডি থেকে ট্যাবে খোলার পথ: #gemini অথবা #gemini+login */
+    /** কমান্ডের আইডি থেকে ট্যাবে খোলার পথ: #codex অথবা #codex+login */
     fun webPath(cmdId: String): String {
         if (!cmdId.startsWith("cli_")) return ""
         val p = cmdId.removePrefix("cli_"); val id = p.substringBeforeLast('_'); val kind = p.substringAfterLast('_')
