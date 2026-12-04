@@ -132,6 +132,8 @@ textarea{flex:1;border:0;background:transparent;resize:none;outline:0;max-height
 <div id="chat"></div>
 <footer><div class="box"><textarea id="t" rows="1" placeholder="কিছু লিখুন…"></textarea><button id="go">➤</button></div></footer>
 <script>
+window.onerror=(m)=>{const c=document.querySelector('#chat');if(c)c.insertAdjacentHTML('beforeend','<div class="m a er">✗ পাতায় ত্রুটি: '+String(m).replace(/</g,'&lt;')+'</div>')};
+window.onunhandledrejection=e=>window.onerror(e.reason&&e.reason.message||e.reason);
 const $=s=>document.querySelector(s);let S=null,busy=false,loginId=null;
 const CK='clichat:';let H={};
 function load(c){try{return JSON.parse(localStorage.getItem(CK+c)||'[]')}catch(e){return[]}}
@@ -145,13 +147,13 @@ function scroll(){const c=$('#chat');c.scrollTop=c.scrollHeight}
 function render(){const c=cur();H[c]=H[c]||load(c);$('#chat').innerHTML='';
  if(!H[c].length)$('#chat').innerHTML='<div class="empty">'+S.clis[c].title+'<br>এখানে লিখলেই উত্তর আসবে, ঠিক চ্যাটের মতো।</div>';
  H[c].forEach(m=>add(m.role,m.text));hdr()}
-function hdr(){const a=S.clis[cur()].accounts;$('#acc').textContent=a.length?a.map(x=>x.name+(x.ready?' ✓':' ⏳'+x.waitMin+'মি')).join(' · '):'অ্যাকাউন্ট নেই'}
-async function refresh(){S=await (await fetch('/api/state')).json();hdr()}
+function hdr(){const k=S&&S.clis[cur()];if(!k)return;const a=k.accounts;$('#acc').textContent=a.length?a.map(x=>x.name+(x.ready?' ✓':' ⏳'+x.waitMin+'মি')).join(' · '):'অ্যাকাউন্ট নেই'}
+async function refresh(){S=await (await fetch('/api/state',{credentials:'include'})).json();hdr()}
 async function init(){await refresh();const sel=$('#cli');sel.innerHTML=Object.keys(S.clis).map(k=>'<option value="'+k+'">'+S.clis[k].title+'</option>').join('');
  const h=(location.hash||'').replace('#','').split('+');if(S.clis[h[0]])sel.value=h[0];render();
  if(h[1]==='login'||(!S.clis[cur()].accounts.length))setTimeout(startLogin,300)}
 $('#cli').onchange=()=>{render();if(!S.clis[cur()].accounts.length)startLogin()};
-async function ndjson(url,body,on){const r=await fetch(url,{method:'POST',body:JSON.stringify(body)});const rd=r.body.getReader(),dc=new TextDecoder();let b='';
+async function ndjson(url,body,on){const r=await fetch(url,{method:'POST',credentials:'include',body:JSON.stringify(body)});const rd=r.body.getReader(),dc=new TextDecoder();let b='';
  for(;;){const x=await rd.read();if(x.done)break;b+=dc.decode(x.value,{stream:true});let i;while((i=b.indexOf('\\n'))>=0){const l=b.slice(0,i);b=b.slice(i+1);if(l)try{on(JSON.parse(l))}catch(e){}}}}
 async function sendMsg(){const t=$('#t').value.trim();if(!t||busy)return;const c=cur();
  if(!S.clis[c].accounts.length){startLogin();return}
@@ -167,7 +169,7 @@ async function startLogin(){if(loginId)return;const c=cur();
  '<div class="row"><input id="lin" placeholder="কোড/উত্তর এখানে দিন (লাগলে)"><button class="btn" id="lsend">পাঠান</button></div>'+
  '<div class="row"><button class="btn pri" id="lfin">লগইন হয়ে গেছে ✓</button><button class="btn" id="lcan">বাদ</button></div>';
  $('#chat').appendChild(card);scroll();let id=null;
- const post=o=>fetch('/api/input',{method:'POST',body:JSON.stringify(Object.assign({id},o))});
+ const post=o=>fetch('/api/input',{method:'POST',credentials:'include',body:JSON.stringify(Object.assign({id},o))});
  card.querySelector('#lsend').onclick=()=>{const v=card.querySelector('#lin').value;if(id&&v){post({text:v});card.querySelector('#lin').value=''}};
  card.querySelector('#lfin').onclick=()=>{if(id)post({finish:true});card.querySelector('#lg').textContent='শেষ করা হচ্ছে…'};
  card.querySelector('#lcan').onclick=()=>{if(id)post({finish:true});card.remove()};
