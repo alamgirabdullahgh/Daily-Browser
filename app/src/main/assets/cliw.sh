@@ -49,6 +49,7 @@ bin_ok() { local BL; command -v "$BIN" >/dev/null 2>&1 || return 1; read -ra BL 
 npmflags() { [ "$CLI" = codex ] && echo "--os=linux --cpu=arm64"; }
 ensure() {
   if command -v node >/dev/null 2>&1; then node_fix; fi
+  if [ "$CLI" = codex ] && ! command -v proot >/dev/null 2>&1; then echo "▸ proot ইনস্টল (Codex-এর ইন্টারনেট-সংযোগের জন্য)"; pkg install -y proot >/dev/null 2>&1 || echo "(proot বসানো যায়নি — Codex ইন্টারনেটে পৌঁছাতে নাও পারে)"; fi
   if command -v "$BIN" >/dev/null 2>&1; then
     [ "$CLI" = codex ] || return 0
     bin_ok && return 0
@@ -85,7 +86,15 @@ try{
 }catch(e){}
 ' 2>/dev/null
 }
-runbin() { mcp_setup; local BL; read -ra BL <<<"$(binlaunch)"; if [ "$CLI" = gemini ]; then export GOOGLE_GENAI_USE_GCA=true; fi; case "$CLI" in gemini|qwen) export GEMINI_CLI_NO_RELAUNCH=true;; esac; "${BL[@]}" "$@"; }
+runbin() { mcp_setup; local BL; read -ra BL <<<"$(binlaunch)"; if [ "$CLI" = gemini ]; then export GOOGLE_GENAI_USE_GCA=true; fi; case "$CLI" in gemini|qwen) export GEMINI_CLI_NO_RELAUNCH=true;; esac
+  # Codex-এর স্ট্যাটিক (musl) বাইনারি Android-এ /etc/resolv.conf ও সার্টিফিকেট পায় না → auth.openai.com-এ পৌঁছায় না ("token_exchange_failed")।
+  # তাই proot দিয়ে Termux-এর DNS-ফাইল /etc/resolv.conf-এ দেখানো ও সার্টিফিকেটের পথ দেওয়া হয়
+  if [ "$CLI" = codex ]; then
+    local P="${PREFIX:-/data/data/com.termux/files/usr}"
+    [ -f "$P/etc/tls/cert.pem" ] && export SSL_CERT_FILE="$P/etc/tls/cert.pem" CODEX_CA_CERTIFICATE="$P/etc/tls/cert.pem"
+    if command -v proot >/dev/null 2>&1 && [ -f "$P/etc/resolv.conf" ]; then BL=(env -u LD_PRELOAD proot -b "$P/etc/resolv.conf:/etc/resolv.conf" "${BL[@]}"); fi
+  fi
+  "${BL[@]}" "$@"; }
 
 pdir()  { echo "$ROOT/p/$CLI/$1"; }
 ordf()  { echo "$ROOT/order.$CLI"; }
