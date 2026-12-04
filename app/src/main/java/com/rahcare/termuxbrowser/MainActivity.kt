@@ -51,6 +51,8 @@ class Tab(val web: WebView) {
     var deskScript: androidx.webkit.ScriptHandler? = null  // ডেস্কটপ-মোডের document-start স্ক্রিপ্ট (বন্ধ করলে সরানো হয়)
     var chatUrl = ""           // শেষ জানা চ্যাটের ঠিকানা (/chat/… বা /code/…)
     var limitHits = 0          // পরপর কয়বার লিমিটের লেখা দেখা গেছে (ভুল শনাক্ত এড়াতে ২ বার লাগে)
+    var lastUsed = System.currentTimeMillis()  // শেষ কখন এই ট্যাবে ছিলেন (অব্যবহৃত ট্যাব ঘুম পাড়ানোর জন্য)
+    var sleepUrl = ""          // খালি নয় মানে ট্যাব ঘুমাচ্ছে: ঠিকানা মনে আছে, WebView খালি; ট্যাবে ফিরলে আবার লোড
     var thumb: Bitmap? = null  // ট্যাব তালিকার ছোট প্রিভিউ
     var errUrl: String? = null // ত্রুটির পাতা দেখাচ্ছে হলে আসল ঠিকানা (নেট ফিরলে নিজে থেকে আবার খুলবে)
     var incognito = false      // ইনকগনিটো ট্যাব (সাময়িক আলাদা প্রোফাইল, ইতিহাস নেই)
@@ -433,8 +435,8 @@ class MainActivity : Activity() {
         try { Runner.reconnect(this, 3000L, true) } catch (_: Exception) {}
         retryErrorTabs()
         // ফিরে এলে প্রতিটি সাইটকে "আবার দেখো" সংকেত: ছেঁড়া স্ট্রিম থাকলে সাইট নিজেই উত্তর/অবস্থা আবার টেনে আনে
-        tabs.forEach { t -> if (t.jobKey == null && !t.isHome && t.url.startsWith("http"))
-            try { t.web.resumeTimers(); t.web.evaluateJavascript("try{window.dispatchEvent(new Event('online'));window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'))}catch(e){}", null) } catch (_: Exception) {} }
+        tabs.forEachIndexed { i, t -> if (t.jobKey == null && !t.isHome && t.sleepUrl.isEmpty() && t.url.startsWith("http")) handler.postDelayed({ if (tabs.contains(t))
+            try { t.web.resumeTimers(); t.web.evaluateJavascript("try{window.dispatchEvent(new Event('online'));window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'))}catch(e){}", null) } catch (_: Exception) {} }, if (t === cur) 0L else 600L * (i + 1)) }
         // অনুমতি/ইনস্টল বদলে থাকলে হোম পেজ নতুন করে আঁকি
         cur?.let { if (it.isHome) loadHome(it) }
         scheduleRefresh()
@@ -445,7 +447,7 @@ class MainActivity : Activity() {
         handler.removeCallbacks(updCheck); updCheck.run()
         handler.removeCallbacks(jobSaver); handler.postDelayed(jobSaver, 5000L)
         handler.removeCallbacks(siteWatcher); handler.postDelayed(siteWatcher, 6000L); handler.removeCallbacks(popWatcher); handler.postDelayed(popWatcher, 2000L)
-        handler.removeCallbacks(agentTick); handler.postDelayed(agentTick, 15000L)
+        handler.removeCallbacks(agentTick); handler.postDelayed(agentTick, 15000L); handler.removeCallbacks(sleeper); handler.postDelayed(sleeper, 60000L)
     }
 
     // কোনো সময়ের বাধা নেই: অ্যাপ খুললেই খোঁজে, আর সামনে থাকলে প্রতি ২০ সেকেন্ডে আবার খোঁজে
@@ -530,7 +532,7 @@ class MainActivity : Activity() {
         flushCookies()
         Updater.fg = false
         AutoUpdate.fg = false; AutoUpdate.kick(this, 60_000L)
-        handler.removeCallbacks(updCheck); handler.removeCallbacks(jobSaver); handler.removeCallbacks(siteWatcher); handler.removeCallbacks(popWatcher); handler.removeCallbacks(agentTick)
+        handler.removeCallbacks(updCheck); handler.removeCallbacks(jobSaver); handler.removeCallbacks(siteWatcher); handler.removeCallbacks(popWatcher); handler.removeCallbacks(agentTick); handler.removeCallbacks(sleeper)
         try { unregisterReceiver(rx) } catch (_: Exception) {}
         Live.onUpdate = null
         // সাইটের ট্যাব খোলা থাকলে ব্যাকগ্রাউন্ডেও সচল রাখি (ফোরগ্রাউন্ড সার্ভিস + CPU/Wi-Fi জাগানো)
@@ -670,8 +672,9 @@ class MainActivity : Activity() {
                 h.cancel()
                 if (e.url == v.url) v.loadDataWithBaseURL(e.url, Browse.errorHtml(e.url, "সংযোগ নিরাপদ নয় (SSL): সাইটের সার্টিফিকেট যাচাই করা যায়নি"), "text/html", "utf-8", e.url)
             }
-            override fun onPageStarted(v: WebView, u: String, f: Bitmap?) { t.url = u; if (t.navLog.lastOrNull()?.contains(u.take(90)) != true) navNote(t, "লোড", u); if (t === cur) { if (address.text.isNullOrEmpty()) releaseBar(); updateBar() } }
+            override fun onPageStarted(v: WebView, u: String, f: Bitmap?) { if (t.sleepUrl.isNotEmpty() && u.startsWith("about:blank")) return; t.url = u; if (t.navLog.lastOrNull()?.contains(u.take(90)) != true) navNote(t, "লোড", u); if (t === cur) { if (address.text.isNullOrEmpty()) releaseBar(); updateBar() } }
             override fun onPageFinished(v: WebView, u: String) {
+                if (t.sleepUrl.isNotEmpty() && u.startsWith("about:blank")) return
                 if (v.title != Browse.ERR_TITLE) t.errUrl = null
                 handler.removeCallbacks(flushRun); handler.postDelayed(flushRun, 4000L)   // পাতা লোডের পর (লগইন সম্ভবত হয়েছে) কুকি ডিস্কে
                 if (u.startsWith("http")) v.evaluateJavascript(Browse.KEEP_JS, null)
@@ -828,7 +831,10 @@ class MainActivity : Activity() {
         releaseBar()   // ঠিকানা-ঘরে ফোকাস থাকলে নতুন ট্যাবের ঠিকানা বসত না — পুরনো সাইটের লিংক থেকে যেত
         flushCookies()  // ওয়ার্কস্পেস বদলের সময় লগইন-কুকি ডিস্কে লিখে রাখি
         if (overlay == null) cur?.let { snap(it) }
+        cur?.lastUsed = System.currentTimeMillis()
         cur = t; hideSwitcher()
+        t.lastUsed = System.currentTimeMillis()
+        if (t.sleepUrl.isNotEmpty()) { val su = t.sleepUrl; t.sleepUrl = ""; t.url = su; t.web.loadUrl(su) }   // ঘুমন্ত ট্যাব জাগাই
         content.removeAllViews()
         (t.web.parent as? ViewGroup)?.removeView(t.web)
         content.addView(t.web, FrameLayout.LayoutParams(-1, -1))
@@ -1958,6 +1964,26 @@ class MainActivity : Activity() {
     /** কাজ #id-র জন্য এজেন্টের সাইট নিজে খোলার চেষ্টা কতবার হয়েছে (সর্বোচ্চ ২, অনন্ত খোলা এড়াতে) */
     private val agOpened = HashMap<Int, Int>()
     private fun agentAuto() = Store.prefs(this).getBoolean("agent_auto", true)
+    // ৬টির বেশি ট্যাব খোলা থাকলে ১০ মিনিটের বেশি অব্যবহৃত পুরনো ট্যাব ঘুমায় (WebView-র মেমরি/CPU খালি হয়; ঠিকানা মনে থাকে, ট্যাবে ফিরলে আবার লোড)
+    private val sleeper = object : Runnable {
+        override fun run() {
+            try {
+                val now = System.currentTimeMillis()
+                var awake = tabs.count { it.sleepUrl.isEmpty() }
+                val cands = tabs.filter { it !== cur && it !== gcTab && it.jobKey == null && !it.isHome && !it.incognito && it.sleepUrl.isEmpty()
+                    && it.errUrl == null && it.url.startsWith("http") && now - it.lastUsed > 10 * 60000L }.sortedBy { it.lastUsed }
+                for (t in cands) {
+                    if (awake <= 6) break
+                    t.sleepUrl = t.web.url?.takeIf { u -> u.startsWith("http") } ?: t.url
+                    t.web.loadUrl("about:blank"); awake--
+                }
+            } catch (_: Exception) {
+            } finally {
+                handler.postDelayed(this, 60000L)
+            }
+        }
+    }
+
     private val agentTick = object : Runnable {
         override fun run() {
             // আগে ব্রাউজার নিজে করার মতো কাজ (ওয়ার্কস্পেস কমান্ড) সেরে নেয়, তারপর বাকিগুলো এজেন্টকে পাঠায়
@@ -3016,7 +3042,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         val a = JSONArray()
         val keep = tabs.filter { it.jobKey == null && !it.incognito }
         // ওয়েবভিউয়ের আসল বর্তমান URL (claude.ai-র মতো সিঙ্গেল-পেজ সাইটে চ্যাট বদলালেও সঠিক চ্যাটেই ফিরতে)
-        keep.forEach { a.put(if (it.isHome || it.url.isBlank()) "home" else (it.web.url?.takeIf { u -> u.startsWith("http") } ?: it.url)) }
+        keep.forEach { a.put(if (it.sleepUrl.isNotEmpty()) it.sleepUrl else if (it.isHome || it.url.isBlank()) "home" else (it.web.url?.takeIf { u -> u.startsWith("http") } ?: it.url)) }
         val sa = JSONArray(); keep.forEach { sa.put(it.site ?: "") }
         val jt = JSONArray(); tabs.forEach { t -> t.jobKey?.let { jt.put(it) } }
         Store.prefs(this).edit().putString("tabs", a.toString()).putInt("cur", maxOf(0, keep.indexOf(cur))).putString("jobtabs", jt.toString()).putString("tabsite", sa.toString()).let { if (sync) it.commit() else it.apply() }
@@ -3032,7 +3058,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                 val sid = sa.optString(i, "").ifBlank { null }
                 val t = newTab(null, sid)
                 // ওয়ার্কস্পেস ট্যাবের আলাদা প্রোফাইল ফিরিয়ে আনা না গেলে সাইট লোড করি না (লগইন মিশে যেত)
-                if (u == "home" || (sid != null && t.site == null)) loadHome(t) else { t.url = u; t.web.loadUrl(u) }
+                if (u == "home" || (sid != null && t.site == null)) loadHome(t) else { t.url = u; if (i == Store.prefs(this).getInt("cur", 0) || !u.startsWith("http")) t.web.loadUrl(u) else t.sleepUrl = u }   // শুধু বর্তমান ট্যাব এখনই লোড; বাকিগুলো ট্যাবে গেলে (শুরুতে ৮টা একসাথে লোড হয়ে হ্যাং হওয়া এড়াতে)
             }
             val c = Store.prefs(this).getInt("cur", 0)
             if (tabs.isNotEmpty()) select(tabs[c.coerceIn(0, tabs.size - 1)])
