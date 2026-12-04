@@ -26,11 +26,24 @@ object CliAgents {
         Triple("copilot", "🐙 GitHub Copilot CLI", "Copilot"),
     )
 
-    /** ডিফল্ট বাটন: প্রতিটির জন্য চালু + অ্যাকাউন্ট যোগ (Termux-এর পর্দায়), আর একটা অ্যাকাউন্ট-তালিকা (ব্যাকগ্রাউন্ডে) */
+    /** প্রতিটি CLI-র ব্রাউজার-টার্মিনালের পোর্ট (শুধু 127.0.0.1); "অ্যাকাউন্ট যোগ" আলাদা পোর্টে, যাতে চলমান চ্যাট বন্ধ না হয় */
+    private val ports = mapOf("gemini" to 7691, "claude" to 7692, "codex" to 7693, "qwen" to 7694, "copilot" to 7695)
+
+    /** কমান্ডের আইডি থেকে ব্রাউজার-টার্মিনালের পোর্ট (CLI বাটন না হলে null) */
+    fun webPort(cmdId: String): Int? {
+        if (!cmdId.startsWith("cli_")) return null
+        val p = cmdId.removePrefix("cli_")
+        val id = p.substringBeforeLast('_'); val kind = p.substringAfterLast('_')
+        val base = ports[id] ?: return null
+        return when (kind) { "run" -> base; "add" -> base + 100; else -> null }
+    }
+
+    /** ডিফল্ট বাটন: চাপলে Termux-এ ttyd চালু হয়ে ব্রাউজারের ট্যাবে টার্মিনাল খোলে — ইনস্টল, লগইন ও চ্যাট সব সেখানেই; পাসওয়ার্ড অ্যাপ বসায় (@@WEBPW@@) */
     val cmds: List<Cmd> = clis.flatMap { (id, title, _) ->
+        val p = ports.getValue(id)
         listOf(
-            Cmd("cli_${id}_run", "$title — চালু (অটো-সুইচ)", "$MARK\n$W run $id", false),
-            Cmd("cli_${id}_add", "$title — ＋ অ্যাকাউন্ট যোগ (লগইন)", "$MARK\n$W add $id", false),
+            Cmd("cli_${id}_run", "$title — ব্রাউজারে চালু (লগইন + চ্যাট, অটো-সুইচ)", "$MARK\n$W web run $id $p @@WEBPW@@", true),
+            Cmd("cli_${id}_add", "$title — ＋ অ্যাকাউন্ট যোগ (ব্রাউজারে লগইন)", "$MARK\n$W web add $id ${p + 100} @@WEBPW@@", true),
         )
     } + Cmd("cli_ls", "📋 CLI অ্যাকাউন্ট তালিকা ও অবস্থা", "$MARK\n$W ls")
 }

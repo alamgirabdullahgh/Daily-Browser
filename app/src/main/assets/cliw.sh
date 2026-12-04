@@ -4,6 +4,7 @@
 #   cliw run  <cli>            চালু (ইন্টারাক্টিভ); সীমা শেষ হলে নিজে পরের অ্যাকাউন্টে সুইচ
 #   cliw task <cli> "কাজ"      একবারের কাজ (headless); সীমা শেষ হলে পরের অ্যাকাউন্টে আবার
 #   cliw add  <cli> [নাম]      নতুন অ্যাকাউন্ট যোগ + লগইন
+#   cliw web <run|add> <cli> <পোর্ট> <পাসওয়ার্ড>   ব্রাউজারের ট্যাবে টার্মিনাল (ttyd) খুলে তাতে চালায়
 #   cliw ls [cli] | use <cli> <নাম> | rm <cli> <নাম> | reset <cli> [নাম] | project [পথ]
 REAL_HOME="${CLIW_REAL_HOME:-$HOME}"
 ROOT="$REAL_HOME/.tb/cli"
@@ -118,6 +119,7 @@ cmd_task() {
 # ---- ইন্টারাক্টিভ: সীমা-বার্তা দেখা গেলে নিজে থামিয়ে পরের অ্যাকাউন্টে সুইচ ----
 cmd_run() {
   setcli "$1"; shift; ensure
+  [ -z "$(names)" ] && { echo "▸ এই CLI-তে এখনো অ্যাকাউন্ট নেই — আগে লগইন করুন"; cmd_add "$CLI"; setcli "$CLI"; }
   command -v script >/dev/null 2>&1 || { echo "▸ util-linux (script) ইনস্টল — অটো-সুইচের জন্য"; pkg install -y util-linux >/dev/null 2>&1; }
   SKIP=""; local n first=1 log flag spid wpid rc
   cd "$(proj)" || true
@@ -151,7 +153,20 @@ cmd_run() {
   none_ready_msg; return 75
 }
 
+# ---- ব্রাউজারে: ttyd দিয়ে ট্যাবে টার্মিনাল; ভেতরে ইনস্টল/লগইন/চ্যাট সব চলে (লগইনের লিংক BROWSER দিয়ে ব্রাউজারে খোলে) ----
+cmd_web() {
+  local mode="$1" cli="$2" port="$3" pw="$4"
+  [ -n "$pw" ] || die "পাসওয়ার্ড নেই"
+  setcli "$cli"
+  command -v ttyd >/dev/null 2>&1 || { echo "▸ ttyd ইনস্টল"; pkg install -y ttyd || die "ttyd ইনস্টল হয়নি"; }
+  pkill -f "ttyd .*-p $port " 2>/dev/null; sleep 1
+  nohup ttyd -W -i 127.0.0.1 -p "$port" -c "tb:$pw" -t fontSize=15 bash -lc "export BROWSER=termux-open-url; \"$ROOT/cliw\" $mode $cli; echo; echo '— শেষ। আবার চালাতে ব্রাউজারের বাটন চাপুন —'; exec bash -l" >/dev/null 2>&1 &
+  sleep 3
+  if curl -s -o /dev/null --max-time 5 -u "tb:$pw" "http://127.0.0.1:$port/"; then echo "✓ $cli টার্মিনাল চালু — ব্রাউজারে ট্যাব খুলছে"; else die "ttyd চালু হয়নি — উপরের ত্রুটি দেখুন"; fi
+}
+
 case "${1:-}" in
+  web)     shift; [ $# -ge 4 ] || die "cliw web <run|add> <cli> <পোর্ট> <পাসওয়ার্ড>"; cmd_web "$@";;
   run)     shift; [ $# -ge 1 ] || die "cliw run <cli>"; cmd_run "$@";;
   task)    shift; [ $# -ge 1 ] || die "cliw task <cli> \"কাজ\""; cmd_task "$@";;
   add)     shift; [ $# -ge 1 ] || die "cliw add <cli> [নাম]"; cmd_add "$@";;

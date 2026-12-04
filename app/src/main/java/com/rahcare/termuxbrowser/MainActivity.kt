@@ -999,14 +999,17 @@ class MainActivity : Activity() {
     }
 
     /** ttyd চালু হলে (পোর্ট ৭৬৮১ খুললে) নতুন ট্যাবে টার্মিনাল খোলে */
-    private fun waitWebTerm() {
+    private fun waitWebTerm(port: Int = 7681) {
         Thread {
             var up = false
             for (i in 1..120) {
-                try { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", 7681), 400) }; up = true; break } catch (_: Exception) { Thread.sleep(1000) }
+                try { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", port), 400) }; up = true; break } catch (_: Exception) { Thread.sleep(1000) }
             }
             runOnUiThread {
-                if (up) { newTab(null); go("http://127.0.0.1:7681/") }
+                if (up) {
+                    val ex = tabs.firstOrNull { it.url.startsWith("http://127.0.0.1:$port") }
+                    if (ex != null) { select(ex); ex.web.reload() } else { newTab(null); go("http://127.0.0.1:$port/") }
+                }
                 else Toast.makeText(this, "ওয়েব-টার্মিনাল চালু হয়নি — কাজের ট্যাবে ত্রুটি দেখুন", Toast.LENGTH_LONG).show()
             }
         }.start()
@@ -1030,7 +1033,7 @@ class MainActivity : Activity() {
         if (!Runner.installed(this)) { Toast.makeText(this, "আগে F-Droid থেকে Termux ইনস্টল করুন", Toast.LENGTH_LONG).show(); return }
         if (chainQ.isNotEmpty()) { Toast.makeText(this, "আগের ক্রম এখনো চলছে", Toast.LENGTH_SHORT).show(); return }
         // যেগুলোর বিশেষ ব্যবস্থা লাগে (ডেস্কটপ মোড, ওয়েব-টার্মিনাল) সেগুলো বাদ; Termux-পর্দায় চলা কমান্ডেরও কাজ-ট্র্যাকিং নেই
-        val all = Store.all(this).filter { it.background && it.id != "d10" && it.id != "d17" && it.id != "d11" && it.id != "d12" }
+        val all = Store.all(this).filter { it.background && it.id != "d10" && it.id != "d17" && it.id != "d11" && it.id != "d12" && !it.id.startsWith("cli_") }
         val sel = BooleanArray(all.size)
         AlertDialog.Builder(this).setTitle("ক্রমানুসারে চালাতে বাছুন (তালিকার ক্রমে চলবে)")
             .setMultiChoiceItems(all.map { it.title }.toTypedArray(), sel) { _, i, on -> sel[i] = on }
@@ -1186,9 +1189,11 @@ class MainActivity : Activity() {
                 .setNegativeButton("বাতিল", null).show()
             return
         }
-        val run = if (cmd.id == "d12") cmd.copy(script = cmd.script.replace("@@WEBPW@@", webPw())) else cmd
+        val cliPort = CliAgents.webPort(cmd.id)
+        val run = if (cmd.id == "d12" || cliPort != null) cmd.copy(script = cmd.script.replace("@@WEBPW@@", webPw())) else cmd
         val (job, err) = Runner.run(this, run)
         if (err == null && cmd.id == "d12") waitWebTerm()
+        if (err == null && cliPort != null) waitWebTerm(cliPort)   // CLI বাটন: টার্মিনাল চালু হলে ব্রাউজারের ট্যাবে খোলে
         if (err == null && (cmd.id == "d10" || cmd.id == "d17") && job != null) openX11WhenReady(job)
         if (err != null) AlertDialog.Builder(this).setTitle("চালানো যায়নি").setMessage(err).setPositiveButton("ঠিক আছে", null).show()
         else if (job != null) openJobTab(job)

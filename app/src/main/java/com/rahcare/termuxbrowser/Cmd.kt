@@ -331,6 +331,11 @@ object Store {
             out.filter { it.id == "d17" }.forEach { o -> defaults.firstOrNull { it.id == "d17" }?.let { n -> o.script = n.script } }
             changed = true
         }
+        // v22: CLI বাটন এখন ব্রাউজারের ট্যাবে (ttyd) চলে — আগের Termux-পর্দার স্ক্রিপ্ট বদলে নতুনটা
+        if (sp(c).getInt("ver", 1) < 22) {
+            out.filter { it.id.startsWith("cli_") && it.id != "cli_ls" }.forEach { o -> defaults.firstOrNull { it.id == o.id }?.let { n -> o.script = n.script; o.title = n.title; o.background = n.background } }
+            changed = true
+        }
         for (d in defaults) if (d.id !in seen && out.none { it.id == d.id }) { out.add(d.copy()); changed = true }
         if (changed) save(c, out)
         return out
@@ -339,7 +344,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 21)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 22)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 
