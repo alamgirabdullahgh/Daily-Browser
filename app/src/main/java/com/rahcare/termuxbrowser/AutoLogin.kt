@@ -116,6 +116,11 @@ return 'started'}catch(x){return 'err'}})(${JSONObject.quote(email)},${JSONObjec
         l.add(now); return true
     }
 
+    /** কানেক্টর-সংযোগে খোলা সাইন-ইন পাতার তালিকা (শুধু এই ঠিকানাগুলোয় ইমেইল-পাসওয়ার্ড বসে; অন্য কোথাও কখনো নয়) */
+    private val CONNECTOR_HOSTS = listOf("figma.com", "firecrawl.dev", "alphaxiv.org", "scispace.com")
+    private val connAt = HashMap<String, Long>()
+    private fun isConnectorHost(h: String) = CONNECTOR_HOSTS.any { h == it || h.endsWith(".$it") }
+
     /** কোডিং এজেন্টের (Claude/Grok ও অশ্রেণিভুক্ত) ওয়ার্কস্পেসে অটো-লগইন আপাতত বন্ধ; চ্যাট (Gemini), অডিও, ইমেজ, ভিডিও চালু।
      *  GitHub-এর অটো-লগইন আলাদা (GitConnect) — সেটা চালু। আবার চালাতে CODING_AUTOLOGIN = true করুন। */
     const val CODING_AUTOLOGIN = false
@@ -126,6 +131,20 @@ return 'started'}catch(x){return 'err'}})(${JSONObject.quote(email)},${JSONObjec
         val email = emailOf(c, siteId)
         if (email.isBlank()) { if (hostOf(url) == "accounts.google.com" && warned.add("noem$siteId")) toast("এই ওয়ার্কস্পেসের সাথে কোনো ইমেইল জোড়া নেই — মেনু → লগইন তথ্য থেকে জোড়ুন"); return }
         val site = Sites.all(c).firstOrNull { it.id == siteId } ?: return
+        // কানেক্টর সংযোগ (Connect চাপার পর): তালিকাভুক্ত সাইটে সাইন-ইন/সাইন-আপ, আর তার গুগল-ধাপ। কোডিং-গেটের আগে, তাই Claude ওয়ার্কস্পেসেও চলে।
+        run {
+            val h0 = hostOf(url); val g0 = isGoogle(email, "")
+            val now0 = System.currentTimeMillis()
+            if (isConnectorHost(h0)) {
+                connAt[siteId] = now0
+                if (allow(siteId)) web.evaluateJavascript(siteJs(email, Creds.get(c, email), g0), null)
+                return
+            }
+            if (g0 && h0 == "accounts.google.com" && now0 - (connAt[siteId] ?: 0L) < 10 * 60 * 1000L) {
+                if (allow(siteId)) web.evaluateJavascript(googleJs(email, Creds.get(c, email)), null)
+                return
+            }
+        }
         if (!CODING_AUTOLOGIN && AgentBus.groupOf(AgentBus.agentOf(site) ?: "text") == "text") {
             if (hostOf(url) == "accounts.google.com" && warned.add("grp$siteId")) toast("“${site.name}”: ওয়ার্কস্পেসের ধরন চেনা যায়নি (কোডিং ধরা পড়েছে), তাই অটো-লগইন বন্ধ — হোম থেকে ক্যাটাগরি ঠিক করুন")
             return

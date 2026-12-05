@@ -169,6 +169,26 @@ new MutationObserver(function(){scan()}).observe(document.documentElement,{child
 setInterval(scan,1000);scan();
 }catch(e){}})();"""
 
+    // ───────────────────────── ৬) কানেক্টর-কার্ডের "Connect" অটো-ক্লিক ─────────────────────────
+    /** শুধু claude.ai-র চ্যাটে (/chat/…, /new): কার্ডে হুবহু "Connect" লেখা দৃশ্যমান বোতাম নিজে চাপে (একটা বোতামে সর্বোচ্চ ২ বার)।
+     *  সংযোগের পর কানেক্টরের সাইন-ইন পাতার কাজ AutoLogin.onPage-এর কানেক্টর-শাখার। সেটিংসের কানেক্টর-পাতায় চলে না। */
+    const val CONNECT_JS = """(function(){try{
+if(location.hostname!=='claude.ai'&&location.hostname!=='www.claude.ai')return;
+if(window.__rcConn)return;window.__rcConn=1;
+function tx(e){return(e.innerText||e.textContent||'').replace(/\s+/g,' ').trim();}
+function vis(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0;}
+function scan(){
+if(!/^\/(chat\/|new)/.test(location.pathname))return;
+var bs=document.querySelectorAll('button,[role=button]');
+for(var i=0;i<bs.length;i++){var b=bs[i];
+if(tx(b)!=='Connect'||!vis(b)||b.disabled)continue;
+var n=b.__rcN||0,now=Date.now();
+if(n>=2||(b.__rcAt&&now-b.__rcAt<4000))continue;
+b.__rcN=n+1;b.__rcAt=now;try{b.click();}catch(e){}}}
+new MutationObserver(function(){scan()}).observe(document.documentElement,{childList:true,subtree:true});
+setInterval(scan,1500);scan();
+}catch(e){}})();"""
+
     // ───────────────────────── ৫) প্রবেশদ্বার ─────────────────────────
     fun profileFor(agent: String?): Profile {
         val base = when (agent) {
@@ -295,7 +315,7 @@ return 'started'}catch(e){return 'err'}})()"""
 
     /** পাতা লোড শেষে যে অটো-ক্লিক স্ক্রিপ্ট চলবে (না থাকলে null)। স্ক্রিপ্ট নিজেও হোস্ট যাচাই করে */
     fun pageJs(url: String): String? = when {
-        url.startsWith("https://claude.ai/") || url.startsWith("https://www.claude.ai/") -> CLAUDE_PERMS_JS
+        url.startsWith("https://claude.ai/") || url.startsWith("https://www.claude.ai/") -> CLAUDE_PERMS_JS + "\n" + CONNECT_JS
         else -> null
     }
 }
