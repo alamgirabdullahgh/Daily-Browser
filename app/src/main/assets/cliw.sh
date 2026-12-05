@@ -22,7 +22,7 @@ setcli() {
   case "$CLI" in
     gemini)  PKG=@google/gemini-cli;     BIN=gemini;  HL=(-p);       IA=(-i);   LOGIN=();;
     claude)  PKG=@anthropic-ai/claude-code; BIN=claude; HL=(-p);     IA=();     LOGIN=();;
-    codex)   PKG=@openai/codex;          BIN=codex;   HL=(exec);     IA=();     LOGIN=(login --device-auth);;
+    codex)   PKG=@openai/codex;          BIN=codex;   HL=(exec --skip-git-repo-check); IA=();     LOGIN=(login --device-auth);;
     qwen)    PKG=@qwen-code/qwen-code;   BIN=qwen;    HL=(-p);       IA=(-i);   LOGIN=();;
     agy)     PKG=@bash0816/agy-termux;   BIN=agy;     HL=(--print-timeout 5m -p); IA=(); LOGIN=();;
     copilot) PKG=@github/copilot;        BIN=copilot; HL=(-p);       IA=(-);    LOGIN=(login);;
