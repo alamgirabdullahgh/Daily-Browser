@@ -31,7 +31,7 @@ jobs:
         env:
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
         run: |
-          VC=$((100 + ${{ github.run_number }}))
+          VC=1000000   # শেয়ার সংস্করণ: মূল রিলিজে নিজে আপডেট হবে না
           echo "VC=$VC" >> "$GITHUB_ENV"
           gradle --no-daemon --stacktrace -Pvc=$VC assembleRelease 2>&1 | tee build.log
       - name: Publish release
@@ -39,9 +39,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/release/app-release.apk DailyBrowser.apk
-          cp DailyBrowser.apk TermuxBrowser.apk
-          gh release create "v0.1.$VC" DailyBrowser.apk TermuxBrowser.apk --title "Daily Browser v0.1.$VC" --notes "DailyBrowser.apk ডাউনলোড করে ইনস্টল করুন।" --latest
+          cp app/build/outputs/apk/release/app-release.apk DailyBrowser-Share.apk
+          gh release delete share-test --yes --cleanup-tag || true
+          gh release create share-test DailyBrowser-Share.apk --target "${{ github.sha }}" --title "Daily Browser (শেয়ার সংস্করণ)" --notes "Accessibility ও Notification access ছাড়া" --prerelease --latest=false
       - name: Save build error log (branch build-logs)
         if: failure()
         shell: bash
