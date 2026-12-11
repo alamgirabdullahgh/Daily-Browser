@@ -22,6 +22,16 @@ object Runner {
     /** Termux-এ একবার চালাতে হয় এমন সেটআপ কমান্ড (allow-external-apps চালু করে সেটিংস রিলোড করে) */
     const val SETUP_CMD = "mkdir -p ~/.termux && { grep -qs '^allow-external-apps=true' ~/.termux/termux.properties || echo 'allow-external-apps=true' >> ~/.termux/termux.properties; }; termux-reload-settings"
 
+    /** Termux-ব্রিজ স্ক্রিপ্টে এই চিহ্নের জায়গায় অ্যাপের Keystore-এ রাখা GitHub টোকেন বসে (শুধু ফোনের ভেতরে, Termux-এ) */
+    const val BRIDGE_MARK = "@@BRIDGE@@"
+
+    private fun bridgeToken(c: Context): String {
+        val t = Secret.get(c).trim()
+        if (t.isEmpty()) return "echo '✗ অ্যাপে GitHub টোকেন সেভ করা নেই — সেটিংসে টোকেন দিয়ে আবার চাপুন'; exit 1\n"
+        if (!Regex("^[A-Za-z0-9_]{20,300}$").matches(t)) return "echo '✗ টোকেনের চেহারা অস্বাভাবিক — সেটিংসে আবার দিন'; exit 1\n"
+        return "BT='$t'\n"
+    }
+
     /** Termux অ্যাপ খোলে; না পেলে false */
     fun openTermux(c: Context): Boolean = try {
         val i = c.packageManager.getLaunchIntentForPackage(TERMUX)
@@ -196,13 +206,14 @@ object Runner {
     }
 
     fun run(c: Context, cmd0: Cmd): Pair<Job?, String?> {
-        val cmd = if (cmd0.script.contains(CliAgents.MARK)) cmd0.copy(script = cmd0.script.replace(CliAgents.MARK, CliAgents.snippet(c))) else cmd0
+        var cmd = if (cmd0.script.contains(CliAgents.MARK)) cmd0.copy(script = cmd0.script.replace(CliAgents.MARK, CliAgents.snippet(c))) else cmd0
+        if (cmd.script.contains(BRIDGE_MARK)) cmd = cmd.copy(script = cmd.script.replace(BRIDGE_MARK, bridgeToken(c)))
         if (!installed(c)) return Pair(null, "Termux ইনস্টল করা নেই (F-Droid থেকে ইনস্টল করুন)")
         if (!hasPermission(c)) return Pair(null, "Termux-এর RUN_COMMAND অনুমতি দেওয়া নেই")
         if (cmd.background) {
             // স্ক্রিপ্টে ধাপের শিরোনাম ("▸ ...") না থাকলে পুরোটা এক ধাপ, কমান্ডের নামেই
             val script = if (cmd.script.contains("▸")) cmd.script else "echo '▸ ${cmd.title.replace("'", "")}'\n" + cmd.script
-            val job = Jobs.start(cmd.title, cmd.script)
+            val job = Jobs.start(cmd.title, cmd0.script)   // টোকেন-বসানো রূপ নয়, মূল রূপ রাখি (কাজের তালিকায় টোকেন যেন না থাকে)
             job.total = maxOf(1, script.lines().count { it.contains("▸") }) + 1   // +১ = সংযোগ যাচাই
             job.connecting = true
             job.out = "$CONN_HEAD\nযাচাই চলছে…"

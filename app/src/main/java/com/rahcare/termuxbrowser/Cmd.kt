@@ -118,6 +118,22 @@ fun pre(label: String = "▸ প্যাকেজ আপডেট ও আপগ
     "fi\n" +
     "pkg upgrade -y || exit 1\n").replace("SS", "\$")
 
+/** Termux-ব্রিজ: যেকোনো ওয়ার্কস্পেসের এজেন্ট → GitHub (termux-bridge রিপো) → ফোনের পোলার। এক চাপে সেটআপ; টোকেন অ্যাপ নিজে বসায়, হাতে কিছু লিখতে হয় না */
+val BRIDGE: String = ("@@BRIDGE@@\n" + pre("▸ ধাপ ১/৩: প্যাকেজ (git, jq, termux-api)") + """pkg install -y git jq termux-api || { echo 'প্যাকেজ ইনস্টল ব্যর্থ'; exit 1; }
+echo '▸ ধাপ ২/৩: ব্রিজ ডাউনলোড'
+B="§HOME/.termux-bridge"; mkdir -p "§B/actions" && cd "§B" || exit 1
+( umask 077; printf '%s' "§BT" > token ); chmod 600 token; unset BT
+HDR="Authorization: Basic §(printf 'x-access-token:%s' "§(cat token)" | base64 -w0)"
+if [ -d repo/.git ]; then git -C repo -c http.extraheader="§HDR" pull -q --rebase || { echo 'আপডেট ব্যর্থ'; exit 1; }
+else git -c http.extraheader="§HDR" clone -q https://github.com/alamgirabdullahgh/termux-bridge.git repo || { echo 'ক্লোন ব্যর্থ — টোকেনে termux-bridge রিপোর অনুমতি আছে কি?'; exit 1; }; fi
+cp repo/phone/actions/* actions/ && chmod +x actions/*
+echo '▸ ধাপ ৩/৩: পোলার চালু'
+pkill -f 'repo/phone/[p]oll.sh' 2>/dev/null; sleep 1
+nohup bash "§B/repo/phone/poll.sh" >"§B/poll.log" 2>&1 &
+sleep 4
+if pgrep -f 'repo/phone/[p]oll.sh' >/dev/null; then echo 'ব্রিজ চালু ✓ — এখন যেকোনো ওয়ার্কস্পেসের এজেন্টকে বলুন: "Termux-এ ping চালাও"'; else echo 'পোলার চালু হয়নি:'; tail -5 "§B/poll.log"; exit 1; fi
+""").replace('§', '$')
+
 /** উবুন্টু কম্পিউটার: proot-distro দিয়ে আসল উবুন্টু + পূর্ণ XFCE ডেস্কটপ। প্রতি ধাপ আগে দেখে নেয় হয়েছে কি না, তাই থেমে গেলে আবার চাপলে বাকিটা থেকে চলে (অডিও-প্যাকের মতো) */
 val UBUNTU: String = """if [ -n "§(find §HOME/.cm_upg -mmin -360 2>/dev/null)" ]; then echo '▸ ধাপ ১/৫: আপডেট ও আপগ্রেড আগেই হয়েছে — বাদ'; termux-wake-lock 2>/dev/null; else
 """.replace('§', '$') + pre("▸ ধাপ ১/৫: প্যাকেজ আপডেট ও আপগ্রেড") + """touch §HOME/.cm_upg
@@ -252,6 +268,7 @@ object Store {
             "pkill -x apt 2>/dev/null; pkill -x apt-get 2>/dev/null; pkill -x dpkg 2>/dev/null; sleep 1; dpkg --configure -a --force-confold 2>&1 | tail -5; echo 'থামানো হয়েছে — এখন নতুন কমান্ড চালাতে পারেন'"),
         Cmd("d11", "কম্পিউটার মোড বন্ধ", "pkill -x openbox; pkill -x tint2; pkill -x proot; pkill -f \"com.termux.x11.CmdEntry\"\"Point\"; echo বন্ধ হয়েছে"),
         Cmd("d15", "🎧 রুকইয়াহ অডিও প্যাক ডাউনলোড (৩২kbps×১.২০)", AUDIO_PACK, false),
+        Cmd("bridge", "🌉 Termux-ব্রিজ চালু (সব ওয়ার্কস্পেসের এজেন্ট ফোনে কাজ চালাবে)", BRIDGE),
     ) + CliAgents.cmds
 
     fun all(c: Context): MutableList<Cmd> {
