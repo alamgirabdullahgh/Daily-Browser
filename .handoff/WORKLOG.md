@@ -1,0 +1,5 @@
+- 2026-12-05 00:26 UTC — Codex --skip-git-repo-check যোগ (আসল codex 0.174.0 দিয়ে যাচাই), main-এ 4ff3a30 | এরপর: ফোনে Codex-এ hi পরীক্ষা
+- 2026-12-11 18:27 UTC — termux-bridge রিপো বানানো ও যাচাই (স্থানীয় ৫ পরীক্ষা পাস) | এরপর: ফোনে সেটআপ ও ping পরীক্ষা
+- 2026-12-11 18:27 UTC — শেষ করছি: CLAUDE.md-তে Termux-ব্রিজের নিয়ম যোগ (শুধু ডক)
+- 2026-12-11 18:37 UTC — অ্যাপে '🌉 Termux-ব্রিজ চালু' বোতাম যোগ (Cmd.kt BRIDGE + Runner.bridgeToken; টোকেন Keystore থেকে বসে, Job-এ থাকে না); bash -n পাস, kotlinc নেই | এরপর: CI বিল্ড যাচাই, main-এ finish
+- 2026-12-11 18:42 UTC — ব্রিজ-বোতাম main-এ d99b4b1, CI Build APK সফল | এরপর: ফোনে অ্যাপ আপডেটের পর '🌉 Termux-ব্রিজ চালু' চেপে ping পরীক্ষা
