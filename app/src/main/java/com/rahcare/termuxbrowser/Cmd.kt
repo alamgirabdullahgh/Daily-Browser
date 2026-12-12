@@ -129,11 +129,16 @@ HDR="Authorization: Basic §(printf 'x-access-token:%s' "§(cat token)" | base64
 if [ -d repo/.git ]; then git -C repo -c http.extraheader="§HDR" pull -q --rebase || { echo 'আপডেট ব্যর্থ'; exit 1; }
 else git -c http.extraheader="§HDR" clone -q https://github.com/alamgirabdullahgh/termux-bridge.git repo || { echo 'ক্লোন ব্যর্থ — টোকেনে termux-bridge রিপোর অনুমতি আছে কি?'; exit 1; }; fi
 cp repo/phone/actions/* actions/ && chmod +x actions/*
-echo '▸ ধাপ ৩/৩: পোলার চালু'
-pkill -f 'repo/phone/[p]oll.sh' 2>/dev/null; sleep 1
-nohup bash "§B/repo/phone/poll.sh" >"§B/poll.log" 2>&1 &
-sleep 4
-if pgrep -f 'repo/phone/[p]oll.sh' >/dev/null; then echo 'ব্রিজ চালু ✓ — এখন যেকোনো ওয়ার্কস্পেসের এজেন্টকে বলুন: "Termux-এ ping চালাও"'; else echo 'পোলার চালু হয়নি:'; tail -5 "§B/poll.log"; exit 1; fi
+echo '▸ ধাপ ৩/৩: পোলার চালু (নিজে-সারানো)'
+[ -f "§B/loop.pid" ] && kill "§(cat "§B/loop.pid")" 2>/dev/null   # আগের লুপ থাকলে সরাই, নইলে দুটো পোলার একসাথে চলত
+pkill -f 'repo/phone/[p]oll.sh' 2>/dev/null; sleep 1; echo §§ > "§B/loop.pid"
+echo 'ব্রিজ চালু ✓ — এখন যেকোনো ওয়ার্কস্পেসের এজেন্টকে বলুন: "Termux-এ ping চালাও"'
+echo 'এই Termux পর্দা বন্ধ করবেন না (অ্যাপ ছোট করলে সমস্যা নেই)। পোলার থেমে গেলে নিজে আবার চালু হবে।'
+while true; do
+  git -C "§B/repo" -c http.extraheader="§HDR" pull -q --rebase 2>/dev/null && cp "§B/repo/phone/actions/"* "§B/actions/" 2>/dev/null && chmod +x "§B/actions/"*
+  bash "§B/repo/phone/poll.sh" >>"§B/poll.log" 2>&1
+  echo "§(date +%T) পোলার থেমেছিল — ৫ সেকেন্ডে আবার চালু হচ্ছে"; tail -3 "§B/poll.log"; sleep 5
+done
 """).replace('§', '$')
 
 /** উবুন্টু কম্পিউটার: proot-distro দিয়ে আসল উবুন্টু + পূর্ণ XFCE ডেস্কটপ। প্রতি ধাপ আগে দেখে নেয় হয়েছে কি না, তাই থেমে গেলে আবার চাপলে বাকিটা থেকে চলে (অডিও-প্যাকের মতো) */
@@ -270,7 +275,7 @@ object Store {
             "pkill -x apt 2>/dev/null; pkill -x apt-get 2>/dev/null; pkill -x dpkg 2>/dev/null; sleep 1; dpkg --configure -a --force-confold 2>&1 | tail -5; echo 'থামানো হয়েছে — এখন নতুন কমান্ড চালাতে পারেন'"),
         Cmd("d11", "কম্পিউটার মোড বন্ধ", "pkill -x openbox; pkill -x tint2; pkill -x proot; pkill -f \"com.termux.x11.CmdEntry\"\"Point\"; echo বন্ধ হয়েছে"),
         Cmd("d15", "🎧 রুকইয়াহ অডিও প্যাক ডাউনলোড (৩২kbps×১.২০)", AUDIO_PACK, false),
-        Cmd("bridge", "🌉 Termux-ব্রিজ চালু (সব ওয়ার্কস্পেসের এজেন্ট ফোনে কাজ চালাবে)", BRIDGE),
+        Cmd("bridge", "🌉 Termux-ব্রিজ চালু (সব ওয়ার্কস্পেসের এজেন্ট ফোনে কাজ চালাবে)", BRIDGE, false),
     ) + CliAgents.cmds
 
     fun all(c: Context): MutableList<Cmd> {
@@ -369,6 +374,11 @@ object Store {
         if (sp(c).getInt("ver", 1) < 27) {
             if (out.removeAll { it.id == "cli_ls" }) changed = true
         }
+        // v28: ব্রিজ অডিও-প্যাকের মতো Termux-এর নিজের পর্দায় (আগে অ্যাপের ব্যাকগ্রাউন্ড-কাজে আটকে যেত) ও নিজে-সারানো লুপসহ
+        if (sp(c).getInt("ver", 1) < 28) {
+            out.filter { it.id == "bridge" }.forEach { o -> defaults.firstOrNull { it.id == "bridge" }?.let { n -> o.script = n.script; o.title = n.title; o.background = n.background } }
+            changed = true
+        }
         for (d in defaults) if (d.id !in seen && out.none { it.id == d.id }) { out.add(d.copy()); changed = true }
         if (changed) save(c, out)
         return out
@@ -377,7 +387,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 27)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 28)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 
