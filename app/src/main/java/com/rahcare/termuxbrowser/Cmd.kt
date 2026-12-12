@@ -380,6 +380,11 @@ object Store {
             out.filter { it.id == "bridge" }.forEach { o -> defaults.firstOrNull { it.id == "bridge" }?.let { n -> o.script = n.script; o.title = n.title; o.background = n.background } }
             changed = true
         }
+        // v29: ব্রিজ স্ক্রিপ্টের "নিজেকে মারা" ভুল (signal 15) ঠিক — v28 পাওয়া ফোনে সংরক্ষিত পুরনো স্ক্রিপ্ট বদলাই
+        if (sp(c).getInt("ver", 1) < 29) {
+            out.filter { it.id == "bridge" }.forEach { o -> defaults.firstOrNull { it.id == "bridge" }?.let { n -> o.script = n.script; o.title = n.title; o.background = n.background } }
+            changed = true
+        }
         for (d in defaults) if (d.id !in seen && out.none { it.id == d.id }) { out.add(d.copy()); changed = true }
         if (changed) save(c, out)
         return out
@@ -388,7 +393,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 28)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 29)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 
