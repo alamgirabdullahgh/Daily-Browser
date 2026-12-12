@@ -36,7 +36,7 @@ PREFIX=§{PREFIX:-/data/data/com.termux/files/usr}
 tb_say() { echo "↻ §*"; }
 tb_run() { "§@" & p=§!; s=§(date +%s); ( while kill -0 §p 2>/dev/null; do sleep 8; kill -0 §p 2>/dev/null || break; d=§(du -sk "§PREFIX/var/cache/apt/archives/partial" "§PREFIX/var/lib/apt/lists/partial" 2>/dev/null | awk '{t+=§1} END{print t+0}'); echo "… এখনও চলছে (§((§(date +%s)-s)) সেকেন্ড) — নামানো §{d} KB · ধীর নেটে সময় লাগে, অপেক্ষা করুন"; done ) & h=§!; wait §p; r=§?; kill §h 2>/dev/null; wait §h 2>/dev/null; return §r; }
 tb_aptwait() { command -v pgrep >/dev/null 2>&1 || return 0; w=0; while pgrep -x apt >/dev/null || pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null; do [ §w = 0 ] && { echo 'অন্য একটি প্যাকেজ কাজ চলছে — শেষ হওয়ার অপেক্ষা… (আটকে গেলে হোমের ⏹ আটকে থাকা প্যাকেজ কাজ থামান চাপুন)'; }; w=1; sleep 3; done; }
-tb_net() { curl -sI -o /dev/null --connect-timeout 10 --max-time 25 https://packages-cf.termux.dev/apt/termux-main/dists/stable/InRelease || curl -sI -o /dev/null --connect-timeout 10 --max-time 25 https://github.com; }
+tb_net() { for t in 1 2 3; do for u in https://packages-cf.termux.dev/apt/termux-main/dists/stable/InRelease https://github.com https://www.google.com/generate_204; do curl -sI -o /dev/null --connect-timeout 5 --max-time 10 "§u" && return 0; done; echo "নেট সাড়া দিচ্ছে না — নিজে আবার চেষ্টা (§t/3)"; sleep 2; done; return 1; }
 tb_chk() { [ -n "§(timeout 20 dpkg --audit 2>/dev/null)" ] || return 0; echo 'আগের অসম্পূর্ণ ইনস্টল মেরামত হচ্ছে (সর্বোচ্চ ৩ মিনিট)…'; tb_run timeout 180 dpkg --configure -a --force-confold || echo 'মেরামত শেষ হয়নি — এগিয়ে যাচ্ছি'; return 0; }
 tb_fix() { rm -f "§PREFIX/var/lib/dpkg/lock" "§PREFIX/var/lib/dpkg/lock-frontend" "§PREFIX/var/lib/apt/lists/lock" "§PREFIX/var/cache/apt/archives/lock" 2>/dev/null; timeout 180 dpkg --configure -a --force-confold >/dev/null 2>&1; timeout 300 apt-get -f install -y -o Dpkg::Options::=--force-confold >/dev/null 2>&1; return 0; }
 tb_mirror() { U=https://packages-cf.termux.dev/apt/termux-main; S="§PREFIX/etc/apt/sources.list"; if curl -fsI --max-time 20 "§U/dists/stable/InRelease" >/dev/null 2>&1; then [ -f "§S.bak" ] || cp "§S" "§S.bak" 2>/dev/null; echo "deb §U stable main" > "§S"; tb_say 'মিরর ডিফল্টে ফেরানো হলো'; return 0; fi; return 1; }
@@ -52,7 +52,7 @@ tb_install() {
 tb_upgrade() { [ -n "§(find "§PREFIX/var/lib/apt/lists/.tb_ok" -mmin -10 2>/dev/null)" ] || tb_update || return 1; tb_apt upgrade -y && return 0; tb_say 'আপগ্রেড ব্যর্থ — নিজে ঠিক করে আবার চেষ্টা'; tb_fix; tb_apt upgrade -y; }
 pkg() { echo 'শুরু হচ্ছে…'; tb_aptwait; c="§1"; shift
   case "§c" in
-    update|up|upgrade|full-upgrade|install|i|add) echo 'ইন্টারনেট যাচাই হচ্ছে…'; tb_net || { echo 'ইন্টারনেট সংযোগ নেই (বা খুবই ধীর) — নেট ঠিক করে আবার চেষ্টা করুন'; return 1; }; echo 'নেট ঠিক আছে'; tb_chk ;;
+    update|up|upgrade|full-upgrade|install|i|add) echo 'ইন্টারনেট যাচাই হচ্ছে…'; if tb_net; then echo 'নেট ঠিক আছে'; else echo 'নেট খুবই ধীর/অনিশ্চিত — তবু এগোচ্ছি (apt নিজে আবার চেষ্টা করবে)'; fi; tb_chk ;;
   esac
   case "§c" in
     update|up) tb_update ;;

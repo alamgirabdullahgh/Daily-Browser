@@ -119,7 +119,9 @@ fun pre(label: String = "▸ প্যাকেজ আপডেট ও আপগ
     "pkg upgrade -y || exit 1\n").replace("SS", "\$")
 
 /** Termux-ব্রিজ: যেকোনো ওয়ার্কস্পেসের এজেন্ট → GitHub (termux-bridge রিপো) → ফোনের পোলার। এক চাপে সেটআপ; টোকেন অ্যাপ নিজে বসায়, হাতে কিছু লিখতে হয় না */
-val BRIDGE: String = ("@@BRIDGE@@\n" + pre("▸ ধাপ ১/৩: প্যাকেজ (git, jq, termux-api)") + """pkg install -y git jq termux-api || { echo 'প্যাকেজ ইনস্টল ব্যর্থ'; exit 1; }
+val BRIDGE: String = ("@@BRIDGE@@\n" + """termux-wake-lock 2>/dev/null
+echo '▸ ধাপ ১/৩: প্যাকেজ (git, jq, termux-api)'
+if command -v git >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && command -v termux-dialog >/dev/null 2>&1; then echo 'সব প্যাকেজ আগেই আছে — বাদ'; else pkg install -y git jq termux-api || { echo 'প্যাকেজ ইনস্টল ব্যর্থ — নেট দেখে আবার চাপুন'; exit 1; }; fi
 echo '▸ ধাপ ২/৩: ব্রিজ ডাউনলোড'
 B="§HOME/.termux-bridge"; mkdir -p "§B/actions" && cd "§B" || exit 1
 ( umask 077; printf '%s' "§BT" > token ); chmod 600 token; unset BT
