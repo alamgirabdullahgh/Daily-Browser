@@ -130,13 +130,14 @@ if [ -d repo/.git ]; then git -C repo -c http.extraheader="§HDR" pull -q --reba
 else git -c http.extraheader="§HDR" clone -q https://github.com/alamgirabdullahgh/termux-bridge.git repo || { echo 'ক্লোন ব্যর্থ — টোকেনে termux-bridge রিপোর অনুমতি আছে কি?'; exit 1; }; fi
 cp repo/phone/actions/* actions/ && chmod +x actions/*
 echo '▸ ধাপ ৩/৩: পোলার চালু (নিজে-সারানো)'
-[ -f "§B/loop.pid" ] && kill "§(cat "§B/loop.pid")" 2>/dev/null   # আগের লুপ থাকলে সরাই, নইলে দুটো পোলার একসাথে চলত
-pkill -f 'repo/phone/[p]oll.sh' 2>/dev/null; sleep 1; echo §§ > "§B/loop.pid"
+for f in loop.pid poll.pid; do [ -f "§B/§f" ] && kill "§(cat "§B/§f")" 2>/dev/null; done   # আগের লুপ/পোলার সরাই (pkill -f নয়: ওটা এই স্ক্রিপ্টের নিজের লেখা মিলিয়ে নিজেকেই মারত — signal 15)
+sleep 1; echo §§ > "§B/loop.pid"
 echo 'ব্রিজ চালু ✓ — এখন যেকোনো ওয়ার্কস্পেসের এজেন্টকে বলুন: "Termux-এ ping চালাও"'
 echo 'এই Termux পর্দা বন্ধ করবেন না (অ্যাপ ছোট করলে সমস্যা নেই)। পোলার থেমে গেলে নিজে আবার চালু হবে।'
 while true; do
   git -C "§B/repo" -c http.extraheader="§HDR" pull -q --rebase 2>/dev/null && cp "§B/repo/phone/actions/"* "§B/actions/" 2>/dev/null && chmod +x "§B/actions/"*
-  bash "§B/repo/phone/poll.sh" >>"§B/poll.log" 2>&1
+  bash "§B/repo/phone/poll.sh" >>"§B/poll.log" 2>&1 &
+  echo §! > "§B/poll.pid"; wait §!
   echo "§(date +%T) পোলার থেমেছিল — ৫ সেকেন্ডে আবার চালু হচ্ছে"; tail -3 "§B/poll.log"; sleep 5
 done
 """).replace('§', '$')
