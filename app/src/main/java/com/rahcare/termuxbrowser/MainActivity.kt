@@ -1542,8 +1542,31 @@ class MainActivity : Activity() {
             t.web.evaluateJavascript(Sites.EMAIL_READ_JS) { raw ->
                 val em = Sites.unquote(raw).trim()
                 if (em.contains("@") && em.length < 120) applyEmail(sid, em)
+                else assignedEmailFallback(t, sid)
             }
         }, 3000L)
+    }
+
+    /** সাইটের API থেকে ইমেইল না মিললে (যেমন elevenlabs.io: ইউজার-API অন্য ডোমেইনে ও টোকেন লাগে) ওয়ার্কস্পেসের সাথে জোড়া ইমেইলটাই নাম হয় —
+     *  তবে শুধু যখন ট্যাব ওই সাইটের নিজের হোস্টে, পাতায় পাসওয়ার্ড-ঘর নেই ও ঠিকানা লগইন/সাইন-ইন পাতা নয় (মানে লগইন হয়ে গেছে)। রিজার্ভে নয়। */
+    private fun assignedEmailFallback(t: Tab, sid: String) {
+        try {
+            val list = Sites.all(this)
+            val s = list.firstOrNull { it.id == sid } ?: return
+            if (Sites.isReserve(this, s)) return
+            val em = AutoLogin.emailOf(this, sid).trim()
+            if (!em.contains("@") || em.length >= 120 || s.name == em) return
+            val tabHost = (Uri.parse(t.url).host ?: "").removePrefix("www.")
+            val siteHost = (Uri.parse(s.url).host ?: "").removePrefix("www.")
+            if (tabHost.isEmpty() || siteHost.isEmpty() || !(tabHost == siteHost || tabHost.endsWith(".$siteHost") || siteHost.endsWith(".$tabHost"))) return
+            if (Regex("(?i)/(sign-?in|sign-?up|log-?in|login|auth|accounts?/)").containsMatchIn(Uri.parse(t.url).path ?: "")) return
+            t.web.evaluateJavascript("(function(){try{return !document.querySelector('input[type=password]')}catch(e){return false}})()") { r ->
+                if (r == "true" && tabs.contains(t)) {
+                    val l2 = Sites.all(this)
+                    l2.firstOrNull { it.id == sid }?.let { if (it.name != em) { it.name = em; Sites.save(this, l2); refreshHomes() } }
+                }
+            }
+        } catch (_: Exception) {}
     }
 
     private fun applyEmail(sid: String, em: String) {
