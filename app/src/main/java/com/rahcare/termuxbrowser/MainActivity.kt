@@ -1534,16 +1534,17 @@ class MainActivity : Activity() {
         if (!autoName(sid) || emailOk.contains(sid)) return
         val now = System.currentTimeMillis()
         val n = emailTries[sid] ?: 0
-        if (n >= 25 || (!force && now - (emailLast[sid] ?: 0L) < 20000L) || now - (emailLast[sid] ?: 0L) < 4000L) return
+        if ((n >= 25 && now - (emailLast[sid] ?: 0L) < 120000L) || (!force && now - (emailLast[sid] ?: 0L) < 20000L) || now - (emailLast[sid] ?: 0L) < 4000L) return
         emailTries[sid] = n + 1; emailLast[sid] = now
         t.web.evaluateJavascript(Sites.EMAIL_JS, null)
-        handler.postDelayed({
-            if (!tabs.contains(t)) return@postDelayed
+        // ধীর নেটে ফল দেরিতে আসে: ৩ ও ১২ সেকেন্ডে দুবার পড়ি
+        for (wait in longArrayOf(3000L, 12000L)) handler.postDelayed({
+            if (!tabs.contains(t) || emailOk.contains(sid)) return@postDelayed
             t.web.evaluateJavascript(Sites.EMAIL_READ_JS) { raw ->
                 val em = Sites.unquote(raw).trim()
                 if (em.contains("@") && em.length < 120) applyEmail(sid, em)
             }
-        }, 3000L)
+        }, wait)
     }
 
     private fun applyEmail(sid: String, em: String) {
