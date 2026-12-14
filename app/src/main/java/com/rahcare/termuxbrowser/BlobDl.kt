@@ -146,32 +146,19 @@ class BlobBridge(private val ctx: Context, private val onMain: (() -> Unit) -> U
         return "$base.$e"
     }
 
-    /** ফাইলের শুরুর অংশ দেখে ধরন আন্দাজ (MIME যখন octet-stream) */
+    /** ফাইলের শুরুর অংশ দেখে ধরন আন্দাজ (MIME যখন octet-stream) — mp4/mp3/webm সহ, FileSniff-এ */
     private fun sniff(f: File?): String? {
         if (f == null || !f.exists()) return null
         return try {
             val buf = ByteArray(1024)
             val n = f.inputStream().use { it.read(buf) }
-            if (n <= 0) return null
-            fun starts(b: String) = n >= b.length && String(buf, 0, b.length, Charsets.ISO_8859_1) == b
-            val head = String(buf, 0, n, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
-            when {
-                starts("%PDF") -> "pdf"
-                starts("PK") -> "zip"
-                starts("\u0089PNG") -> "png"
-                starts("\u00FF\u00D8\u00FF") -> "jpg"
-                starts("GIF8") -> "gif"
-                head.startsWith("<?xml") -> "xml"
-                head.startsWith("<!DOCTYPE html", true) || head.startsWith("<html", true) -> "html"
-                head.startsWith("{") || head.startsWith("[") -> "json"
-                (0 until n).none { buf[it].toInt() == 0 } -> "txt"
-                else -> null
-            }
+            FileSniff.ext(buf, n)
         } catch (_: Exception) { null }
     }
 
     private fun finish(tmp: File, name: String, mime: String?) {
-        val m = if (mime.isNullOrBlank()) "application/octet-stream" else mime
+        val byName = FileSniff.mime(name.substringAfterLast('.', ""))
+        val m = if (mime.isNullOrBlank() || mime.startsWith("application/octet-stream", true)) (byName ?: "application/octet-stream") else mime
         if (Build.VERSION.SDK_INT >= 29) {
             try {
                 val cv = ContentValues().apply {

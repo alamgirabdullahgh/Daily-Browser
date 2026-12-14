@@ -1442,9 +1442,43 @@ class MainActivity : Activity() {
             val plain = URLUtil.guessFileName(u, cd, null)
             val name = if (guessed.endsWith(".bin", true) && !plain.endsWith(".bin", true) && plain.contains('.')) plain else guessed
             val ck = cookiesFor(t, u)
+            val noExt = name.endsWith(".bin", true) || !name.contains('.')
+            if (noExt && (u.startsWith("http://") || u.startsWith("https://"))) {
+                // নামে আসল এক্সটেনশন নেই (.bin) → ফাইলের প্রথম অংশ দেখে ধরন (mp4/mp3/pdf…) ঠিক করে তবেই নামানো
+                Toast.makeText(this, "ডাউনলোড শুরু হচ্ছে…", Toast.LENGTH_SHORT).show()
+                Thread {
+                    var fixed = name; var fixedMime = mime
+                    try {
+                        val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+                        c.connectTimeout = 15000; c.readTimeout = 15000
+                        c.setRequestProperty("Range", "bytes=0-1023")
+                        if (!ua.isNullOrBlank()) c.setRequestProperty("User-Agent", ua)
+                        if (!ck.isNullOrBlank()) c.setRequestProperty("Cookie", ck)
+                        val buf = ByteArray(1024); var n = 0
+                        try {
+                            c.inputStream.use { ins -> while (n < buf.size) { val r = ins.read(buf, n, buf.size - n); if (r <= 0) break; n += r } }
+                        } finally { c.disconnect() }
+                        val ext = FileSniff.ext(buf, n)
+                        if (ext != null) {
+                            val base = name.substringBeforeLast('.', name).ifBlank { "download_" + System.currentTimeMillis() }
+                            fixed = "$base.$ext"
+                            FileSniff.mime(ext)?.let { fixedMime = it }
+                        }
+                    } catch (_: Exception) { /* পরীক্ষা ব্যর্থ হলে আগের নামেই নামবে */ }
+                    runOnUiThread { runDownload(u, ua, ck, fixedMime, fixed) }
+                }.start()
+            } else runDownload(u, ua, ck, mime, name)
+        } catch (e: Exception) { Toast.makeText(this, "ডাউনলোড ব্যর্থ", Toast.LENGTH_SHORT).show() }
+    }
+
+    /** DownloadManager-এ আসল নাম ও MIME-সহ লাইনে দেওয়া */
+    private fun runDownload(u: String, ua: String?, ck: String?, mime: String?, name: String) {
+        try {
+            val useMime = if (mime.isNullOrBlank() || mime.startsWith("application/octet-stream", true))
+                FileSniff.mime(name.substringAfterLast('.', "")) ?: mime else mime
             fun build(pub: Boolean): DownloadManager.Request {
                 val rq = DownloadManager.Request(Uri.parse(u))
-                if (!mime.isNullOrBlank()) rq.setMimeType(mime)
+                if (!useMime.isNullOrBlank()) rq.setMimeType(useMime)
                 if (!ua.isNullOrBlank()) rq.addRequestHeader("User-Agent", ua)
                 if (!ck.isNullOrBlank()) rq.addRequestHeader("Cookie", ck)
                 rq.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
