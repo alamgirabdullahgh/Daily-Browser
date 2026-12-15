@@ -2945,6 +2945,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         if (cur?.web?.canGoForward() == true) m.menu.add(0, 12, 1, "এগিয়ে যান →")
         cur?.let { ct -> m.menu.add(0, 70, 2, "এই ট্যাবে ডেস্কটপ সাইট (🖥 বোতামেও)").apply { isCheckable = true; isChecked = deskOf(ct) } }
         m.menu.add(0, 71, 2, "🔍 ডেস্কটপ মোড পরীক্ষা (পেজ কী দেখছে)")
+        m.menu.add(0, 72, 2, "📄 এই পাতার পুরো লেখা পড়ে GitHub-এ পাঠাও (Claude পড়বে)")
         m.menu.add(0, 60, 2, "Google লগইন মোড: " + listOf("০ WebView", "১ Chrome-সদৃশ", "২ Chrome-সদৃশ+")[Store.prefs(this).getInt("gmode", 0).coerceIn(0, 2)] + (if (cur?.let { deskOf(it) } == true) " (এই ট্যাবে ডেস্কটপ চালু — প্রযোজ্য নয়)" else ""))
         m.menu.add(0, 61, 3, "লগইন তথ্য (ইমেইল-পাসওয়ার্ড)")
         m.menu.add(0, 62, 3, "একসাথে ওয়ার্কস্পেস বানান + অটো-লগইন")
@@ -3024,6 +3025,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                     tabs.forEach { t -> t.desk = desktop; applyDesktop(t) }; cur?.let { t -> if (!t.isHome) t.web.reload() }; refreshDeskBtn() }
                 70 -> toggleDeskCur()
                 71 -> deskDiag()
+                72 -> cur?.let { t -> if (!t.isHome) PageDump.run(this, t.web) else Toast.makeText(this, "আগে কোনো পাতা খুলুন", Toast.LENGTH_SHORT).show() }
                 60 -> { val n = (Store.prefs(this).getInt("gmode", 0) + 1) % 3; Store.prefs(this).edit().putInt("gmode", n).apply()
                     tabs.forEach { t -> applyDesktop(t) }
                     Toast.makeText(this, listOf("মোড ০: WebView-এর নিজস্ব অবস্থা", "মোড ১: Chrome-সদৃশ (UA + হিন্ট + হেডার মিলানো)", "মোড ২: মোড ১ + window.chrome ইত্যাদি")[n] + "\nএখন নতুন ট্যাবে সাইন-ইন চেষ্টা করুন", Toast.LENGTH_LONG).show() }
@@ -3081,7 +3083,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
             "GitHub" to listOf(18, 13, 16, 40, 41, 42),
             "অ্যাপ" to listOf(6, 7)
         )
-        val icons = mapOf(82 to "🔴", 50 to "🤖", 51 to "📤", 18 to "🔗", 17 to "🔍", 1 to "＋", 2 to "↻", 12 to "→", 3 to "🖥", 4 to "⌘", 5 to "⚙", 6 to "🛡", 7 to "🧹", 60 to "G", 61 to "🔑", 62 to "👥", 63 to "✨")
+        val icons = mapOf(82 to "🔴", 50 to "🤖", 51 to "📤", 18 to "🔗", 17 to "🔍", 1 to "＋", 2 to "↻", 12 to "→", 3 to "🖥", 4 to "⌘", 5 to "⚙", 6 to "🛡", 7 to "🧹", 60 to "G", 61 to "🔑", 62 to "👥", 63 to "✨", 72 to "📄")
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(22)) }
         fun pick(it: MI) { d.dismiss(); m.click?.invoke(it) }
         m.items.firstOrNull { it.itemId == 8 }?.let { u ->
