@@ -1,0 +1,40 @@
+name: UI Screenshots
+# অ্যাপ এমুলেটরে চালিয়ে স্ক্রিনশট তোলে (UI মেলানোর জন্য); artifact: ui-shots
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v3
+        with: { gradle-version: '8.7' }
+      - name: Build debug APK
+        run: gradle --no-daemon -Pvc=1 assembleDebug
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            mkdir -p shots
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -n com.rahcare.termuxbrowser/.MainActivity
+            sleep 20
+            adb exec-out screencap -p > shots/01-home.png
+            adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml shots/01-home.xml || true
+            adb shell pm list packages | grep -i chrome > shots/chrome-installed.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ui-shots, path: shots }
