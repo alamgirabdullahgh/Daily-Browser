@@ -2667,13 +2667,66 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
     // ---------- ট্যাব তালিকা ----------
     private fun hideSwitcher() { overlay?.let { content.removeView(it) }; overlay = null; refreshUpdBtn() }
 
+    /** ট্যাব কার্ডে লং-প্রেস করে টেনে জায়গা বদল: ছাড়লে যে কার্ডের ওপর ছাড়া হয় তার জায়গায় বসে; সবার নিচে ফাঁকা জায়গায় ছাড়লে শেষে যায় */
+    private fun attachTabDrag(card: View, row: View, t: Tab, sv: ScrollView, all: List<Pair<View, Tab>>) {
+        var dragging = false; var sx = 0f; var sy = 0f; var s0 = 0
+        var hover: View? = null
+        val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        val lp = Runnable {
+            dragging = true; s0 = sv.scrollY
+            card.parent.requestDisallowInterceptTouchEvent(true); sv.requestDisallowInterceptTouchEvent(true)
+            card.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            row.translationZ = dp(16).toFloat(); card.alpha = 0.85f; card.scaleX = 1.04f; card.scaleY = 1.04f
+        }
+        fun hit(x: Float, y: Float): Pair<View, Tab>? = all.firstOrNull { (v, _) ->
+            if (v === card) return@firstOrNull false
+            val l = IntArray(2); v.getLocationOnScreen(l)
+            x >= l[0] && x <= l[0] + v.width && y >= l[1] && y <= l[1] + v.height }
+        card.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; handler.postDelayed(lp, android.view.ViewConfiguration.getLongPressTimeout().toLong()); false }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (!dragging) {
+                        if (Math.hypot((e.rawX - sx).toDouble(), (e.rawY - sy).toDouble()) > slop) handler.removeCallbacks(lp)
+                        false
+                    } else {
+                        val loc = IntArray(2); sv.getLocationOnScreen(loc)
+                        if (e.rawY < loc[1] + dp(90)) sv.scrollBy(0, -dp(12)) else if (e.rawY > loc[1] + sv.height - dp(90)) sv.scrollBy(0, dp(12))
+                        v.translationX = e.rawX - sx; v.translationY = e.rawY - sy + (sv.scrollY - s0)
+                        val h = hit(e.rawX, e.rawY)?.first
+                        if (h !== hover) { hover?.alpha = 1f; hover = h; hover?.alpha = 0.55f }
+                        true
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(lp)
+                    if (!dragging) false else {
+                        dragging = false
+                        val target = if (e.actionMasked == android.view.MotionEvent.ACTION_UP) hit(e.rawX, e.rawY)?.second else null
+                        val last = all.lastOrNull()?.first
+                        val ll = IntArray(2); last?.getLocationOnScreen(ll)
+                        val toEnd = e.actionMasked == android.view.MotionEvent.ACTION_UP && target == null && last != null && e.rawY > ll[1] && e.rawY < ll[1] + last.height + dp(20)
+                        val from = tabs.indexOf(t)
+                        if (target != null && from >= 0) { val to = tabs.indexOf(target); if (to >= 0) tabs.add(to, tabs.removeAt(from)) }
+                        else if (toEnd && from >= 0 && from != tabs.size - 1) tabs.add(tabs.removeAt(from))
+                        save()
+                        showSwitcher()
+                        true
+                    }
+                }
+                else -> false
+            }
+        }
+    }
+
     private fun showSwitcher() {
         handler.post { refreshUpdBtn() }   // তালিকা সাজানো শেষ হলে বোতাম লুকাই
         val keep = (overlay as? ScrollView)?.scrollY ?: 0
         lastOverlay = System.currentTimeMillis()
         overlay?.let { content.removeView(it) }
-        val sv = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#F3F4F6")); isClickable = true }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(24)) }
+        val sv = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#F3F4F6")); isClickable = true; clipChildren = false; clipToPadding = false }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(24)); clipChildren = false }
+        val dragCards = mutableListOf<Pair<View, Tab>>()
         sv.addView(col)
         fun head(t: String) = TextView(this).apply {
             text = t; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#374151")); setPadding(dp(2), dp(10), 0, dp(8))
@@ -2681,7 +2734,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
         col.addView(head("খোলা ট্যাব (${tabs.size})"))
         if (keep == 0 && overlay == null) cur?.let { snap(it) }
         for (r in tabs.chunked(2)) {
-            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) } }
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }; clipChildren = false }
             for (k in 0..1) {
                 val t = r.getOrNull(k)
                 if (t == null) { line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
@@ -2703,6 +2756,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                     card.addView(TextView(this).apply { text = st ?: (if (t.isHome) "Termux হোম" else t.url); textSize = 13f; gravity = Gravity.CENTER
                         setTextColor(Color.parseColor("#6B7280")); background = bg(Color.parseColor("#F3F4F6"), 10) }, LinearLayout.LayoutParams(-1, dp(150)))
                 }
+                dragCards.add(card to t); attachTabDrag(card, line, t, sv, dragCards)
                 line.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply { if (k == 0) rightMargin = dp(5) else leftMargin = dp(5) })
             }
             col.addView(line)
