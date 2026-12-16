@@ -306,7 +306,7 @@ object Voice {
 }
 
 /** হাব-পাতার JS-কে ভয়েসের দরজা। ok() = এখন পাতাটা সত্যিই আমাদের হাব কি না (অন্য সাইট ঢুকলে কিছু চলবে না) */
-class VoiceBridge(private val act: Activity, private val ok: () -> Boolean, private val js: (String) -> Unit) {
+class VoiceBridge(private val act: Activity, private val ok: () -> Boolean, private val js: (String) -> Unit, private val onAddAgent: () -> Unit = {}, private val onAiKey: () -> Unit = {}) {
     private val sink: (String, String) -> Unit = { t, x ->
         if (ok()) js("window.onVoice&&onVoice(" + JSONObject.quote(t) + "," + JSONObject.quote(x) + ")")
     }
@@ -316,6 +316,8 @@ class VoiceBridge(private val act: Activity, private val ok: () -> Boolean, priv
     @JavascriptInterface fun stopListen() { guard { Voice.stopListen() } }
     @JavascriptInterface fun speak(text: String, lang: String) { guard { Voice.speak(act, text, lang, sink) } }
     @JavascriptInterface fun stopSpeak() { guard { Voice.stopSpeak() } }
+    @JavascriptInterface fun addAgent() { guard { onAddAgent() } }
+    @JavascriptInterface fun aiKey() { guard { onAiKey() } }
     @JavascriptInterface fun lastError(): String = Voice.lastErr
     /** সরাসরি প্রশ্ন (GitHub বাস না ঘুরে)। অনলাইনে Gemini, নইলে/ব্যর্থ হলে অফলাইন মস্তিষ্ক। উত্তর onVoice("answer"|"handoff"|"ai_err") */
     @JavascriptInterface fun ask(text: String) {

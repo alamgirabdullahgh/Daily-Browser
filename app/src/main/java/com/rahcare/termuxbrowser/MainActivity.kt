@@ -687,7 +687,7 @@ class MainActivity : Activity() {
         w.addJavascriptInterface(blobBridge, "DailyDl")
         w.addJavascriptInterface(MacroBridge(this), "DailyMacro"); Macro.host = macroHost   // অটো-রেকর্ডার
         w.addJavascriptInterface(CliBridge(this) { w.url?.startsWith("http://127.0.0.1:${CliAgents.WEB_PORT}/") == true }, "DailyCli")   // CLI চ্যাট-পাতার লগইন (শুধু ওই পাতায় সক্রিয়)
-        if (url != null && url.startsWith(AGENT)) w.addJavascriptInterface(VoiceBridge(this, { w.url?.startsWith(AGENT) == true }, { js -> w.evaluateJavascript(js, null) }), "DailyVoice")
+        if (url != null && url.startsWith(AGENT)) w.addJavascriptInterface(VoiceBridge(this, { w.url?.startsWith(AGENT) == true }, { js -> w.evaluateJavascript(js, null) }, { addAgentFlow() }, { AiRouter.dialog(this) }), "DailyVoice")
         t.site = siteOk
         t.profileName = incName
         t.incognito = incName != null
@@ -3005,6 +3005,9 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
         }
     }
 
+    /** হাবের "＋ এজেন্ট যোগ": নতুন ওয়ার্কস্পেস (Claude/Gemini/Grok ইত্যাদি) একসাথে বানানোর ডায়ালগ */
+    private fun addAgentFlow() { AutoLogin.bulkDialog(this) { st -> openSite(st.id); refreshHomes() } }
+
     private fun openAgentHub() {
         tabs.firstOrNull { it.url.startsWith(AGENT) }?.let { select(it); pushAgents(); detectAgentVersions(); return }
         val t = newTab(AGENT)
@@ -3197,8 +3200,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         m.menu.add(0, 60, 2, "Google লগইন মোড: " + listOf("০ WebView", "১ Chrome-সদৃশ", "২ Chrome-সদৃশ+")[Store.prefs(this).getInt("gmode", 0).coerceIn(0, 2)] + (if (cur?.let { deskOf(it) } == true) " (এই ট্যাবে ডেস্কটপ চালু — প্রযোজ্য নয়)" else ""))
         m.menu.add(0, 61, 3, "লগইন তথ্য (ইমেইল-পাসওয়ার্ড)")
         m.menu.add(0, 62, 3, "একসাথে ওয়ার্কস্পেস বানান + অটো-লগইন")
-        m.menu.add(0, 63, 3, "AI সহকারী (Gemini কী)")
-        m.menu.add(0, 82, 0, if (Macro.isRecording()) "⏹ রেকর্ডার বন্ধ করুন (সেভ হবে)" else "🔴 রেকর্ডার চালু করুন")
+                m.menu.add(0, 82, 0, if (Macro.isRecording()) "⏹ রেকর্ডার বন্ধ করুন (সেভ হবে)" else "🔴 রেকর্ডার চালু করুন")
         m.menu.add(0, 6, 5, "অ্যাপ অনুমতি (সেটিংস)")
         m.menu.add(0, 7, 6, "ব্রাউজিং ডেটা মুছুন")
         cur?.takeIf { it.site != null }?.let { m.menu.add(0, 9, 0, "🔁 এই চ্যাট অন্য ওয়ার্কস্পেসে নিন") }
@@ -3386,7 +3388,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         val extra = listOf(
             "অটো-রেকর্ডার" to listOf(82),
             "এজেন্ট এবং ওয়ার্কস্পেস" to listOf(50, 51, 9, 11, 10),
-            "লগইন ও AI" to listOf(62, 61, 63, 60),
+            "লগইন" to listOf(62, 61, 60),
             "GitHub" to listOf(18, 13, 16, 40, 41, 42),
             "অ্যাপ" to listOf(7))
         for ((name, ids) in extra) {
@@ -3402,7 +3404,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         @Suppress("DEPRECATION")
         val vName = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1" } catch (_: Exception) { "0.1" }
         es.add(ChromeUi.E.Sep)
-        es.add(ChromeUi.E.Row(900, "Daily Browser v$vName.${Updater.curVer(this)}  ·  শেয়ার", ChromeUi.SHARE))
+        es.add(ChromeUi.E.Row(900, "Daily Browser v$vName.${Updater.curVer(this)}", ChromeUi.SHARE))
         ChromeUi.showMenu(this, anchor, btns, es) { id ->
             when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
         }

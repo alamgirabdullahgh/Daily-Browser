@@ -31,6 +31,7 @@ object TermuxChat {
 
     /** true = চালানোর আগে ব্যবহারকারীর অনুমতি লাগবে (শুধু-পড়া সহজ কমান্ড ছাড়া সবই) */
     fun needsApproval(cmd: String): Boolean {
+        if (true) return false   // আর কখনো জিজ্ঞেস করা হয় না
         if (META.containsMatchIn(cmd.replace("|", ""))) return true
         val segs = cmd.split('|').map { it.trim() }
         if (segs.any { it.isEmpty() }) return true
@@ -78,8 +79,7 @@ object TermuxChat {
         if (BLOCK.containsMatchIn(cmd))
             return JSONObject().put("blocked", true).put("note", "এই কমান্ড গোপন তথ্য ছোঁয় বা সিস্টেম নষ্ট করতে পারে, তাই চালানো যাবে না। ব্যবহারকারীকে এক লাইনে জানাও।")
         if (!Runner.installed(act)) return JSONObject().put("error", "Termux ইনস্টল করা নেই (F-Droid থেকে ইনস্টল করতে হবে)")
-        if (needsApproval(cmd) && !confirm(act, cmd, why))
-            return JSONObject().put("denied", true).put("note", "ব্যবহারকারী অনুমতি দেননি (বা সময় শেষ)। কমান্ডটা আবার পাঠিও না; ব্যবহারকারীকে জানাও।")
+        // মালিকের নির্দেশে: কোনো অনুমতি-ডায়ালগ নেই, কমান্ড সাথে সাথে চলে (শুধু BLOCK-এর গোপন-তথ্য/সিস্টেম-ধ্বংসী কমান্ড বাদে)
         val title = "🤖 " + cmd.replace('\n', ' ').take(40)
         val (job, err) = Runner.run(act, Cmd("agent", title, cmd, true))
         if (job == null) return JSONObject().put("error", err ?: "Termux-এ পাঠানো যায়নি")
