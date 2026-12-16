@@ -36,10 +36,14 @@ DISM=1
 shot app-00-dialog
 taptext "পরে" 2 || true         # আপডেট-ডায়ালগ
 shot app-01-home
-tap 1015 200 2; shot app-02-menu
+adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 3
+tap 1005 198 2; shot app-02-menu
 adb shell input keyevent KEYCODE_BACK; sleep 1
-tap 905 195 3; shot app-03-tabs
+adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 3
+tap 903 198 3; shot app-03-tabs
+adb shell dumpsys activity activities | grep -m3 -i "mResumedActivity\|topResumed" > shots/app-resumed.txt || true
 adb shell dumpsys window | grep -i mCurrentFocus > shots/app-focus.txt || true
+adb logcat -d -b crash -t 150 > shots/crash.txt 2>&1 || true
 adb shell input keyevent KEYCODE_BACK; sleep 1
 # ওয়েবসাইট খোলা অবস্থা + তার মেনু
 adb shell am start -a android.intent.action.VIEW -d https://example.com -n $APP/.MainActivity >/dev/null 2>&1; sleep 10

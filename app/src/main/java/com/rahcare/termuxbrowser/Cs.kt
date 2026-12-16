@@ -31,10 +31,12 @@ object Cs {
     val searchBookmarks get() = "Search bookmarks"
     val historyEmpty get() = "Pages that you visit appear here"
     val bookmarksEmpty get() = "Bookmarks that you save appear here"
-    val clearBrowsingData get() = "Clear browsing data"
+    val clearBrowsingData get() = "Delete browsing data..."
     val privacy get() = "Privacy and security"
     val accessibility get() = "Accessibility"
     val siteSettings get() = "Site settings"
     val aboutApp get() = "About Daily Browser"
     val downloadsEmpty get() = "Files that you download appear here"
+    val searchTabs get() = "Search your tabs"
+    val deleteBrowsingData get() = "Delete browsing data"
 }

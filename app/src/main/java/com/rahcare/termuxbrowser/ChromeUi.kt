@@ -19,13 +19,17 @@ import android.widget.TextView
 
 /** Chrome (Android, Material 3) চেহারা: রং, আইকন, তিন-ডট মেনু। রং/মাপ আসল Chrome-এর স্ক্রিনশট থেকে মাপা। */
 object ChromeUi {
-    val SURFACE = Color.parseColor("#FCFCFF")
-    val CONTAINER = Color.parseColor("#EEF3F8")
-    val PRIMARY = Color.parseColor("#00668B")
-    val ON_SURFACE = Color.parseColor("#191C1E")
-    val ON_VAR = Color.parseColor("#41484D")
-    val DIVIDER = Color.parseColor("#DCE3E9")
-    val DISABLED = Color.parseColor("#BFC8CE")
+    val SURFACE = Color.parseColor("#F9F9F9")
+    val CONTAINER = Color.parseColor("#E8E8E8")
+    val PRIMARY = Color.parseColor("#0E6D35")
+    val ON_SURFACE = Color.parseColor("#1B1B1B")
+    val ON_VAR = Color.parseColor("#474747")
+    val DIVIDER = Color.parseColor("#DBDBDB")
+    val TAB_CARD = Color.parseColor("#E2E2E2")
+    val PILL_TONAL = Color.parseColor("#C8D5CC")
+    val CHIP_SEL = Color.parseColor("#D2E8D3")
+    val FAV_BG = Color.parseColor("#F3F3F3")
+    val DISABLED = Color.parseColor("#C6C6C6")
 
     // Material আইকন (24x24 ভিউপোর্ট)
     const val HOME = "M12,5.69l5,4.5V18h-2v-6H9v6H7v-7.81l5,-4.5M12,3L2,12h3v8h6v-6h2v6h6v-8h3L12,3z"
@@ -55,6 +59,13 @@ object ChromeUi {
     const val ADD_TO_HOME = "M18,1.01L8,1c-1.1,0 -2,0.9 -2,2v3h2V5h10v14H8v-1H6v3c0,1.1 0.9,2 2,2h10c1.1,0 2,-0.9 2,-2V3c0,-1.1 -0.9,-1.99 -2,-1.99zM10,15h2V8H5v2h3.59L3,15.59 4.41,17 10,11.41z"
     const val HELP = "M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z"
     const val SHIELD = "M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4zM12,11.99h7c-0.53,4.12 -3.28,7.79 -7,8.94V12H5V6.3l7,-3.11v8.8z"
+    const val INFO_OUT = "M11,7h2v2h-2zM11,11h2v6h-2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8z"
+    const val CANCEL = "M12,2C6.47,2 2,6.47 2,12s4.47,10 10,10 10,-4.47 10,-10S17.53,2 12,2zM17,15.59L15.59,17 12,13.41 8.41,17 7,15.59 10.59,12 7,8.41 8.41,7 12,10.59 15.59,7 17,8.41 13.41,12 17,15.59z"
+    const val FILE = "M6,2c-1.1,0 -1.99,0.9 -1.99,2L4,20c0,1.1 0.89,2 1.99,2H18c1.1,0 2,-0.9 2,-2V8l-6,-6H6zM13,9V3.5L18.5,9H13z"
+    const val AUDIO = "M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z"
+    const val IMAGE = "M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5z"
+    const val CHECKMARK = "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z"
+    const val DELETE = "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM8,9h8v10H8V9zM15.5,4l-1,-1h-5l-1,1H5v2h14V4z"
     const val CHECK_ON = "M19,3H5c-1.11,0 -2,0.9 -2,2v14c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z"
     const val CHECK_OFF = "M19,5v14H5V5h14m0,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2z"
 

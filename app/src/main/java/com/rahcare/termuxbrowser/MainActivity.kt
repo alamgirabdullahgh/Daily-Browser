@@ -94,6 +94,10 @@ class MainActivity : Activity() {
     private lateinit var topBar: View
     private lateinit var swBar: View
     private lateinit var countBox: TextView
+    private lateinit var plusBtn: View
+    private lateinit var swCount: TextView
+    private lateinit var swSearch: EditText
+    private var switchQuery = ""
     private lateinit var runBox: TextView
     private var refreshQueued = false
     private var lastOverlay = 0L
@@ -218,7 +222,7 @@ class MainActivity : Activity() {
                 if (a == EditorInfo.IME_ACTION_GO || (e != null && e.keyCode == KeyEvent.KEYCODE_ENTER)) { go(text.toString()); true } else false
             }
             setOnFocusChangeListener { v, f ->
-                if (f) (v as EditText).post { v.selectAll() } else handler.post { updateBar() }
+                if (f) { (v as EditText).setText(curPageUrl().orEmpty()); v.post { v.selectAll() } } else handler.post { updateBar() }
                 addrActions.visibility = if (f && !curPageUrl().isNullOrEmpty()) View.VISIBLE else View.GONE
             }
             setOnClickListener { if (!curPageUrl().isNullOrEmpty()) addrActions.visibility = View.VISIBLE }
@@ -231,6 +235,8 @@ class MainActivity : Activity() {
         pill.addView(siteIcon, LinearLayout.LayoutParams(dp(20), dp(20)))
         pill.addView(address, LinearLayout.LayoutParams(0, -1, 1f))
         bar.addView(pill, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(0, 0, dp(4), 0) })
+        plusBtn = cBtn(ChromeUi.ADD, 40) { newTab(null); openHome() }
+        bar.addView(plusBtn)
         deskBtn = TextView(this)   // দৃশ্যমান নয়: ডেস্কটপ সাইট এখন মেনুর চেকবক্স (Chrome-এর মতো)
         runBox = TextView(this).apply {
             textSize = 12f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
@@ -255,22 +261,40 @@ class MainActivity : Activity() {
         topBar = bar
         root.addView(bar)
         // ট্যাব-গ্রিডের Chrome-ধাঁচের বার: "+ নতুন ট্যাব" বাঁয়ে, ⋮ ডানে (গ্রিড খুললে মূল বারের জায়গায় আসে)
-        val sw = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(ChromeUi.SURFACE)
-            setPadding(dp(16), 0, dp(4), 0); visibility = View.GONE
+        val sw = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ChromeUi.SURFACE); visibility = View.GONE }
+        val swRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), dp(4), 0) }
+        val ntBtn = FrameLayout(this).apply {
+            background = bg(ChromeUi.PRIMARY, 12); contentDescription = Cs.newTab; setOnClickListener { newTab(null); openHome() }
+            addView(ChromeUi.PathIcon(this@MainActivity, ChromeUi.ADD, Color.WHITE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         }
-        val ntBtn = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setOnClickListener { newTab(null); openHome() }
+        swRow.addView(ntBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
+        swRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        swCount = TextView(this).apply {
+            textSize = 12f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(ChromeUi.ON_SURFACE); includeFontPadding = false
+            background = bg(Color.TRANSPARENT, 5, ChromeUi.ON_SURFACE); text = tabs.size.toString()
         }
-        ntBtn.addView(ChromeUi.PathIcon(this, ChromeUi.ADD, ChromeUi.ON_SURFACE), LinearLayout.LayoutParams(dp(24), dp(24)))
-        ntBtn.addView(TextView(this).apply { text = Cs.newTab; textSize = 17f; setTextColor(ChromeUi.ON_SURFACE) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16) })
-        sw.addView(ntBtn, LinearLayout.LayoutParams(0, dp(56), 1f))
+        val seg = FrameLayout(this).apply { background = bg(ChromeUi.SURFACE, 16, ChromeUi.CONTAINER); setPadding(dp(14), dp(6), dp(14), dp(6)) }
+        seg.addView(swCount, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        val segBox = FrameLayout(this).apply { background = bg(ChromeUi.CONTAINER, 22); setPadding(dp(4), dp(4), dp(4), dp(4)) }
+        segBox.addView(seg, FrameLayout.LayoutParams(dp(60), dp(34)))
+        swRow.addView(segBox, LinearLayout.LayoutParams(dp(70), dp(42)))
+        swRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         val swDots = cBtn(ChromeUi.MORE, 44) {}
         swDots.setOnClickListener { switcherMenu(swDots) }
-        sw.addView(swDots)
+        swRow.addView(swDots)
+        sw.addView(swRow, LinearLayout.LayoutParams(-1, dp(56)))
+        swSearch = EditText(this).apply {
+            hint = Cs.searchTabs; setSingleLine(); textSize = 17f; setTextColor(ChromeUi.ON_SURFACE); setHintTextColor(ChromeUi.ON_VAR)
+            background = bg(ChromeUi.CONTAINER, 24); setPadding(dp(20), 0, dp(20), 0)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(e: android.text.Editable?) { switchQuery = e?.toString().orEmpty(); if (overlay != null) showSwitcher() }
+                override fun beforeTextChanged(x: CharSequence?, st: Int, c: Int, af: Int) {}
+                override fun onTextChanged(x: CharSequence?, st: Int, b: Int, c: Int) {}
+            })
+        }
+        sw.addView(swSearch, LinearLayout.LayoutParams(-1, dp(48)).apply { setMargins(dp(16), dp(8), dp(16), dp(8)) })
         swBar = sw
-        root.addView(sw, LinearLayout.LayoutParams(-1, dp(56)))
+        root.addView(sw, LinearLayout.LayoutParams(-1, -2))
         addrActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setBackgroundColor(Color.WHITE); setPadding(dp(8), dp(4), dp(8), dp(6)); visibility = View.GONE
@@ -908,11 +932,24 @@ class MainActivity : Activity() {
     private fun closeTab(t: Tab) {
         val i = tabs.indexOf(t); if (i < 0) return
         if (t.url.startsWith("http") && !t.incognito) { closedTabs.removeAll { it.second == t.url }; closedTabs.add(0, t.title to t.url); while (closedTabs.size > 10) closedTabs.removeAt(closedTabs.size - 1) }
+        val snackT = t.title; val snackU = t.url
         tabs.remove(t); t.web.destroy()
         t.profileName?.let { pn -> if (tabs.none { o -> o.profileName == pn }) try { ProfileStore.getInstance().deleteProfile(pn) } catch (_: Exception) {} }
         if (tabs.isEmpty()) { newTab(null); openHome(); return }
         if (cur === t) select(tabs[minOf(i, tabs.size - 1)]) else updateBar()
-        if (overlay != null) showSwitcher()
+        if (overlay != null) { showSwitcher(); if (snackU.startsWith("http")) showClosedSnack(snackT, snackU) }
+    }
+
+    private var snack: View? = null
+    private fun showClosedSnack(title: String, url: String) {
+        snack?.let { content.removeView(it) }
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = bg(ChromeUi.CONTAINER, 20); setPadding(dp(20), 0, dp(20), 0); elevation = dp(4).toFloat() }
+        r.addView(TextView(this).apply { text = "Closed " + title.ifBlank { url }; textSize = 16f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(ChromeUi.ON_SURFACE) }, LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(TextView(this).apply { text = "Undo"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ChromeUi.PRIMARY); setPadding(dp(16), dp(16), 0, dp(16))
+            setOnClickListener { content.removeView(r); snack = null; newTab(url); if (overlay != null) showSwitcher() } })
+        content.addView(r, FrameLayout.LayoutParams(-1, dp(56), Gravity.BOTTOM).apply { setMargins(dp(16), 0, dp(16), dp(24)) })
+        snack = r
+        handler.postDelayed({ if (snack === r) { content.removeView(r); snack = null } }, 5000)
     }
 
     /** ঠিকানা-ঘরের ফোকাস ও কীবোর্ড ছাড়ে, যাতে updateBar() এখনকার পাতার ঠিকানা বসাতে পারে */
@@ -925,10 +962,13 @@ class MainActivity : Activity() {
         countBox.text = tabs.size.toString()
         refreshUpdBtn()
         val t = cur ?: return
-        if (!address.hasFocus()) address.setText(if (t.isHome || t.url == "about:blank") "" else if (t.jobKey != null) "⚙ " + t.title else t.url)
-        address.hint = "Search or type web address"
+        if (!address.hasFocus()) address.setText(if (t.isHome || t.url == "about:blank") "" else if (t.jobKey != null) "⚙ " + t.title else (try { Uri.parse(t.url).host?.removePrefix("www.") } catch (_: Exception) { null } ?: t.url))
+        plusBtn.visibility = if (t.isHome) View.GONE else View.VISIBLE
+        topBar.setBackgroundColor(if (t.isHome) ChromeUi.CONTAINER else ChromeUi.SURFACE)
+        if (::swCount.isInitialized) swCount.text = tabs.size.toString()
+        address.hint = Cs.searchBox
         siteIcon.visibility = if (t.isHome || t.url == "about:blank") View.GONE else View.VISIBLE
-        siteIcon.setPath(if (t.url.startsWith("https")) ChromeUi.LOCK else if (t.url.startsWith("http")) ChromeUi.WARN else ChromeUi.TUNE)
+        siteIcon.setPath(ChromeUi.TUNE)
         if (!address.hasFocus()) pillBox.visibility = if (t.isHome) View.INVISIBLE else View.VISIBLE   // Chrome-এর NTP-তে ওপরে ঠিকানা-বার নেই
         refreshDeskBtn()
     }
@@ -1290,6 +1330,7 @@ class MainActivity : Activity() {
         val id = segs.lastOrNull() ?: ""
         when (kind) {
             "search" -> { pillBox.visibility = View.VISIBLE; address.requestFocus(); (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(address, 1) }
+            "incognito" -> newIncognito()
             "setup" -> setupTermux()
             "run" -> runById(id)
             "chain" -> chooseChain()
@@ -1552,8 +1593,9 @@ class MainActivity : Activity() {
     private fun showDownloads() {
         val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         val mimes = HashMap<String, String>()
+        var dlBytes = 0L
         fun loadAll(): List<ChromePage.Item> {
-            val out = ArrayList<ChromePage.Item>()
+            val out = ArrayList<ChromePage.Item>(); dlBytes = 0L
             try {
                 dm.query(DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_SUCCESSFUL)).use { c ->
                     while (c.moveToNext()) {
@@ -1562,7 +1604,8 @@ class MainActivity : Activity() {
                         val ms = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP))
                         val sz = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                         mimes["dl:$id"] = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE)).orEmpty()
-                        out.add(ChromePage.Item(t, "dl:$id", ms, android.text.format.Formatter.formatShortFileSize(this, sz)))
+                        dlBytes += maxOf(sz, 0L); val mt = mimes["dl:$id"].orEmpty(); val host = try { Uri.parse(c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_URI))).host?.removePrefix("www.") } catch (_: Exception) { null }
+                        out.add(ChromePage.Item(t, "dl:$id", ms, android.text.format.Formatter.formatShortFileSize(this, sz) + (if (host != null) " • $host" else ""), if (mt.startsWith("audio")) 1 else if (mt.startsWith("image")) 2 else 3))
                     }
                 }
             } catch (_: Exception) {}
@@ -1578,7 +1621,16 @@ class MainActivity : Activity() {
                 } catch (_: Exception) { try { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
             },
             onRemove = { i -> try { dm.remove(i.url.removePrefix("dl:").toLong()) } catch (_: Exception) {} },
-            onClear = null, onClose = { hideChromePage() }))
+            onClear = null, onClose = { hideChromePage() }, downloads = true,
+            onShare = { i -> try {
+                val id = i.url.removePrefix("dl:").toLong()
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mimes[i.url]?.ifBlank { null } ?: "*/*").putExtra(Intent.EXTRA_STREAM, dm.getUriForDownloadedFile(id)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+            } catch (_: Exception) {} },
+            onGear = { showSettingsPage() },
+            storage = { try {
+                val st = android.os.StatFs(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path)
+                "Using " + android.text.format.Formatter.formatShortFileSize(this, dlBytes) + " of " + android.text.format.Formatter.formatShortFileSize(this, st.totalBytes)
+            } catch (_: Exception) { "" } }))
     }
 
     private fun showSettingsPage() {
@@ -2748,6 +2800,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
 
     // ---------- ট্যাব তালিকা ----------
     private fun hideSwitcher() {
+        if (::swSearch.isInitialized && swSearch.text.isNotEmpty()) swSearch.setText("")
         overlay?.let { content.removeView(it) }; overlay = null
         if (::topBar.isInitialized) { topBar.visibility = View.VISIBLE; swBar.visibility = View.GONE }
         refreshUpdBtn()
@@ -2756,12 +2809,13 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
     private fun switcherMenu(anchor: View) {
         val es = listOf<ChromeUi.E>(
             ChromeUi.E.Row(1, Cs.newTab, ChromeUi.ADD_BOX), ChromeUi.E.Row(27, Cs.newIncognito, ChromeUi.INCOGNITO),
-            ChromeUi.E.Sep, ChromeUi.E.Row(902, Cs.closeAllTabs, ChromeUi.CLOSE), ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
+            ChromeUi.E.Row(902, Cs.closeAllTabs, ChromeUi.CLOSE), ChromeUi.E.Row(903, Cs.deleteBrowsingData, ChromeUi.DELETE), ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
         ChromeUi.showMenu(this, anchor, emptyList(), es) { id ->
             when (id) {
                 1 -> { newTab(null); openHome() }
                 27 -> newIncognito()
                 902 -> tabs.toList().forEach { closeTab(it) }
+                903 -> showHistory()
                 6 -> showSettingsPage()
             }
         }
@@ -2835,7 +2889,8 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
         fun round(v: View, r: Int) { v.clipToOutline = true; v.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(vw: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, vw.width, vw.height, dp(r).toFloat()) } } }
         if (keep == 0 && overlay == null) cur?.let { snap(it) }
-        for (r in tabs.chunked(2)) {
+        val shown = if (switchQuery.isBlank()) tabs.toList() else tabs.filter { it.title.contains(switchQuery, true) || it.url.contains(switchQuery, true) }
+        for (r in shown.chunked(2)) {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }; clipChildren = false }
             for (k in 0..1) {
                 val t = r.getOrNull(k)
@@ -2843,7 +2898,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                 val sel = t === cur
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = bg(if (sel) ChromeUi.PRIMARY else ChromeUi.CONTAINER, 16)
+                    background = bg(if (sel) ChromeUi.PRIMARY else ChromeUi.TAB_CARD, 22)
                     setPadding(dp(4), 0, dp(4), dp(4)); setOnClickListener { select(t) }
                 }
                 val fg = if (sel) Color.WHITE else ChromeUi.ON_SURFACE

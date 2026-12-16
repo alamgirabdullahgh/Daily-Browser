@@ -19,7 +19,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** Chrome (Android) -এর ভেতরের পূর্ণ-পর্দা তালিকা-পাতা: ইতিহাস, বুকমার্ক। ওপরে শিরোনাম + খোঁজ + ✕। */
+/** Chrome (Android) -এর ভেতরের পূর্ণ-পর্দা তালিকা-পাতা: ইতিহাস, বুকমার্ক, ডাউনলোড। মাপ/রং ব্যবহারকারীর ফোনের আসল Chrome-এর স্ক্রিনশট থেকে। */
 class ChromePage(
     private val a: Activity,
     private val title: String,
@@ -30,8 +30,12 @@ class ChromePage(
     private val onRemove: (Item) -> Unit,
     private val onClear: (() -> Unit)?,
     private val onClose: () -> Unit,
+    private val downloads: Boolean = false,
+    private val onShare: ((Item) -> Unit)? = null,
+    private val onGear: (() -> Unit)? = null,
+    private val storage: (() -> String)? = null,
 ) {
-    class Item(val title: String, val url: String, val whenMs: Long = 0L, val sub: String? = null)
+    class Item(val title: String, val url: String, val whenMs: Long = 0L, val sub: String? = null, val kind: Int = 0)
 
     private fun dp(v: Int) = (v * a.resources.displayMetrics.density).toInt()
     private fun tv(t: String, sp: Float, c: Int) = TextView(a).apply { text = t; textSize = sp; setTextColor(c) }
@@ -41,6 +45,7 @@ class ChromePage(
     private val search = EditText(a)
     private val titleView = tv(title, 22f, ChromeUi.ON_SURFACE)
     private var searching = false
+    private var filter = 0   // 0 All, 1 Audio, 2 Images, 3 Other
 
     init {
         root.setBackgroundColor(ChromeUi.SURFACE); root.isClickable = true
@@ -48,15 +53,13 @@ class ChromePage(
         val bar = FrameLayout(a)
         val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         row.addView(titleView, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
-        val sIc = ChromeUi.PathIcon(a, ChromeUi.SEARCH, ChromeUi.ON_VAR)
-        val cIc = ChromeUi.PathIcon(a, ChromeUi.CLOSE, ChromeUi.ON_VAR)
-        for (v in listOf(sIc, cIc)) { v.contentDescription = if (v === sIc) "Search" else "Close"; v.setPadding(dp(12), dp(12), dp(12), dp(12)) }
-        row.addView(sIc, LinearLayout.LayoutParams(dp(48), dp(48)))
-        row.addView(cIc, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(12) })
-        sIc.setOnClickListener { toggleSearch(true) }
-        cIc.setOnClickListener { if (searching) toggleSearch(false) else onClose() }
+        fun ic(path: String, desc: String, tint: Int = ChromeUi.ON_VAR, click: () -> Unit): ChromeUi.PathIcon =
+            ChromeUi.PathIcon(a, path, tint).apply { contentDescription = desc; setPadding(dp(12), dp(12), dp(12), dp(12)); setOnClickListener { click() } }
+        if (downloads) row.addView(ic(ChromeUi.SETTINGS, "Settings", ChromeUi.ON_SURFACE) { onGear?.invoke() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        row.addView(ic(ChromeUi.SEARCH, "Search", ChromeUi.ON_SURFACE) { toggleSearch(true) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        row.addView(ic(ChromeUi.CLOSE, "Close", ChromeUi.ON_SURFACE) { if (searching) toggleSearch(false) else onClose() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(12) })
         search.apply {
-            hint = "Search $title".let { if (title == Cs.history) Cs.searchHistory else if (title == Cs.bookmarks) Cs.searchBookmarks else it }
+            hint = if (title == Cs.history) Cs.searchHistory else if (title == Cs.bookmarks) Cs.searchBookmarks else "Search $title"
             setSingleLine(); textSize = 18f; setTextColor(ChromeUi.ON_SURFACE); background = null
             visibility = View.GONE
             addTextChangedListener(object : TextWatcher {
@@ -66,7 +69,7 @@ class ChromePage(
             })
         }
         bar.addView(row, FrameLayout.LayoutParams(-1, dp(56)))
-        bar.addView(search, FrameLayout.LayoutParams(-1, dp(56)).apply { leftMargin = dp(16); rightMargin = dp(52) })
+        bar.addView(search, FrameLayout.LayoutParams(-1, dp(56)).apply { leftMargin = dp(16); rightMargin = dp(56) })
         col.addView(bar, LinearLayout.LayoutParams(-1, dp(56)))
         val sv = ScrollView(a).apply { isFillViewport = true; addView(list, ViewGroup.LayoutParams(-1, -2)) }
         col.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -86,49 +89,85 @@ class ChromePage(
 
     private fun dayLabel(ms: Long): String {
         val now = Calendar.getInstance(); val d = Calendar.getInstance().apply { timeInMillis = ms }
-        val full = SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault()).format(Date(ms))
+        val short = SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(ms))
         fun same(x: Calendar, y: Calendar) = x.get(Calendar.YEAR) == y.get(Calendar.YEAR) && x.get(Calendar.DAY_OF_YEAR) == y.get(Calendar.DAY_OF_YEAR)
-        if (same(now, d)) return Cs.today + " - " + full
+        if (same(now, d)) return Cs.today + " - " + short
         now.add(Calendar.DAY_OF_YEAR, -1)
-        if (same(now, d)) return Cs.yesterday + " - " + full
-        return full
+        if (same(now, d)) return Cs.yesterday + " - " + short
+        return short
+    }
+
+    private fun divider() = View(a).apply { setBackgroundColor(ChromeUi.DIVIDER) }
+
+    private fun chip(label: String, kind: Int, path: String, q: String): View {
+        val sel = filter == kind
+        val c = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), 0, dp(14), 0)
+            background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); if (sel) setColor(ChromeUi.CHIP_SEL) else setStroke(dp(1), Color.parseColor("#777777")) }
+            setOnClickListener { filter = kind; render(q) }
+        }
+        c.addView(ChromeUi.PathIcon(a, if (sel) ChromeUi.CHECKMARK else path, ChromeUi.ON_SURFACE), LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(8) })
+        c.addView(tv(label, 15f, ChromeUi.ON_SURFACE))
+        return c
     }
 
     private fun render(q: String) {
         list.removeAllViews()
-        val all = load().filter { q.isBlank() || it.title.contains(q, true) || it.url.contains(q, true) }
+        if (downloads) {
+            storage?.let { st -> list.addView(tv(st(), 14f, ChromeUi.ON_VAR).apply { setPadding(dp(16), dp(2), dp(16), dp(14)) }) }
+            list.addView(divider(), LinearLayout.LayoutParams(-1, dp(1)))
+            val chips = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(16), dp(14), dp(16), dp(6)) }
+            val defs = listOf(Triple("All", 0, ChromeUi.CHECKMARK), Triple("Audio", 1, ChromeUi.AUDIO), Triple("Images", 2, ChromeUi.IMAGE), Triple("Other", 3, ChromeUi.FILE))
+            for ((l, k, ph) in defs) chips.addView(chip(l, k, ph, q), LinearLayout.LayoutParams(-2, dp(36)).apply { rightMargin = dp(8) })
+            list.addView(android.widget.HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+        }
+        val all = load().filter { (q.isBlank() || it.title.contains(q, true) || it.url.contains(q, true)) && (!downloads || filter == 0 || it.kind == filter) }
         if (all.isEmpty()) {
-            val card = tv(if (q.isBlank()) emptyText else Cs.noResults, 14f, ChromeUi.ON_VAR).apply {
+            val card = tv(if (q.isBlank() && filter == 0) emptyText else Cs.noResults, 14f, ChromeUi.ON_VAR).apply {
                 gravity = Gravity.CENTER; setPadding(dp(16), dp(28), dp(16), dp(28))
                 background = GradientDrawable().apply { setColor(ChromeUi.CONTAINER); cornerRadius = dp(16).toFloat() }
             }
-            list.addView(FrameLayout(a).apply { addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply { leftMargin = dp(16); rightMargin = dp(16) }) }, LinearLayout.LayoutParams(-1, dp(480)))
+            list.addView(FrameLayout(a).apply { addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER).apply { leftMargin = dp(16); rightMargin = dp(16) }) }, LinearLayout.LayoutParams(-1, dp(420)))
             return
         }
         if (clearLabel != null && onClear != null && q.isBlank()) {
-            list.addView(tv(clearLabel, 14f, ChromeUi.PRIMARY).apply {
-                setPadding(dp(16), dp(12), dp(16), dp(12)); setOnClickListener { onClear.invoke(); render("") }
+            list.addView(tv(clearLabel, 16f, ChromeUi.PRIMARY).apply {
+                setPadding(dp(16), dp(22), dp(16), dp(22)); setOnClickListener { onClear.invoke(); render("") }
             })
+            list.addView(divider(), LinearLayout.LayoutParams(-1, dp(1)))
         }
         var lastDay = ""
         for (it in all) {
             if (it.whenMs > 0) {
                 val dl = dayLabel(it.whenMs)
-                if (dl != lastDay) { lastDay = dl; list.addView(tv(dl, 14f, ChromeUi.ON_VAR).apply { setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(dp(16), dp(20), dp(16), dp(8)) }) }
+                if (dl != lastDay) { lastDay = dl; list.addView(tv(dl, 16f, ChromeUi.ON_VAR).apply { setPadding(dp(16), dp(22), dp(16), dp(12)) }) }
             }
-            val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), dp(4), dp(8)); isClickable = true }
+            val r = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), dp(8), dp(8)); isClickable = true }
             val host = try { android.net.Uri.parse(it.url).host?.removePrefix("www.") ?: it.url } catch (_: Exception) { it.url }
-            val fav = tv(((if (it.sub != null) it.title else host).firstOrNull() ?: '•').uppercase(), 16f, ChromeUi.PRIMARY).apply {
-                gravity = Gravity.CENTER; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ChromeUi.CONTAINER) }
+            val circle = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ChromeUi.FAV_BG) }
+            if (downloads) {
+                val path = when (it.kind) { 1 -> ChromeUi.AUDIO; 2 -> ChromeUi.IMAGE; else -> ChromeUi.FILE }
+                val f = FrameLayout(a).apply { background = circle }
+                f.addView(ChromeUi.PathIcon(a, path, ChromeUi.ON_SURFACE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                r.addView(f, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(16) })
+            } else {
+                val fav = tv((host.firstOrNull() ?: '•').uppercase(), 16f, ChromeUi.PRIMARY).apply { gravity = Gravity.CENTER; background = circle }
+                r.addView(fav, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(16) })
             }
-            r.addView(fav, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(16) })
             val txt = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-            txt.addView(tv(it.title.ifBlank { it.url }, 16f, ChromeUi.ON_SURFACE).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+            txt.addView(tv(it.title.ifBlank { it.url }, 16f, ChromeUi.ON_SURFACE).apply { maxLines = 1; ellipsize = if (downloads) TextUtils.TruncateAt.MIDDLE else TextUtils.TruncateAt.END })
             txt.addView(tv(it.sub ?: host, 14f, ChromeUi.ON_VAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
             r.addView(txt, LinearLayout.LayoutParams(0, -2, 1f))
-            val x = ChromeUi.PathIcon(a, ChromeUi.CLOSE, ChromeUi.ON_VAR).apply { contentDescription = "Remove"; setPadding(dp(12), dp(12), dp(12), dp(12)) }
+            val x = ChromeUi.PathIcon(a, if (downloads) ChromeUi.MORE else ChromeUi.CANCEL, if (downloads) ChromeUi.ON_SURFACE else ChromeUi.ON_VAR).apply {
+                contentDescription = if (downloads) "More options" else "Remove"; setPadding(dp(12), dp(12), dp(12), dp(12))
+            }
             r.addView(x, LinearLayout.LayoutParams(dp(48), dp(48)))
-            x.setOnClickListener { _ -> onRemove(it); render(search.text?.toString().orEmpty()) }
+            if (downloads) x.setOnClickListener { v ->
+                val m = android.widget.PopupMenu(a, v)
+                m.menu.add(0, 1, 0, "Share"); m.menu.add(0, 2, 1, "Delete")
+                m.setOnMenuItemClickListener { mi -> if (mi.itemId == 1) onShare?.invoke(it) else { onRemove(it); render(search.text?.toString().orEmpty()) }; true }
+                m.show()
+            } else x.setOnClickListener { _ -> onRemove(it); render(search.text?.toString().orEmpty()) }
             r.setOnClickListener { _ -> onOpen(it.url) }
             list.addView(r, LinearLayout.LayoutParams(-1, -2))
         }

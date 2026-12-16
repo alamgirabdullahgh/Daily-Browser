@@ -164,20 +164,22 @@ draw();
         val defaults = listOf("YouTube" to "https://www.youtube.com/", "Google" to "https://www.google.com/", "Wikipedia" to "https://www.wikipedia.org/", "GitHub" to "https://github.com/",
             "Facebook" to "https://www.facebook.com/", "Instagram" to "https://www.instagram.com/", "X" to "https://x.com/", "Amazon" to "https://www.amazon.com/")
         val tileAll = tileList + defaults.filter { d -> tileList.none { it.second == d.second } }
-        val tilesHtml = tileAll.take(8).joinToString("") { t ->
+        val tilesHtml = tileAll.take(7).joinToString("") { t ->
             "<a class=sc href=\"${t.second}\"><span class=ci>${mono(t.first)}</span><span class=lb>${esc(t.first.take(18))}</span></a>"
         }
         return """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:#FCFCFF;--card:#EEF3F8;--tx:#191C1E;--mu:#41484D;--ln:#DCE3E9;--pr:#00668B;--pc:#C4E7FF;--on:#001E2D;--btn:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#101417;--card:#1C2428;--tx:#E0E3E5;--mu:#C0C7CD;--ln:#40484C;--pr:#7BD0FF;--pc:#004C69;--on:#C4E7FF;--btn:#003549}}
+:root{--bg:#E8E8E8;--card:#F9F9F9;--tx:#1B1B1B;--mu:#474747;--ln:#DBDBDB;--pr:#0E6D35;--pc:#D2E8D3;--on:#00210B;--btn:#fff;--sbg:#C8D5CC}
+@media(prefers-color-scheme:dark){:root{--bg:#131313;--card:#1F1F1F;--tx:#E2E2E2;--mu:#C6C6C6;--ln:#444746;--pr:#7ADB8F;--pc:#00522A;--on:#D2E8D3;--btn:#003919;--sbg:#2B3A30}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{font-family:Roboto,system-ui,-apple-system,"Noto Sans Bengali",sans-serif;margin:0;padding:0 16px 32px;background:var(--bg);color:var(--tx);-webkit-font-smoothing:antialiased}
-.logo{text-align:center;font-size:34px;line-height:70px;height:70px;font-weight:500;letter-spacing:-1.2px;margin:40px 0 40px;color:var(--pr)}
-.sb{display:flex;align-items:center;margin:0 4px;height:48px;border-radius:24px;background:var(--card);padding:0 20px;color:var(--mu);text-decoration:none;font-size:16px}
-.sg{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 0;margin:30px 0 0}
+.logo{text-align:center;font-size:40px;line-height:80px;height:80px;font-weight:500;letter-spacing:-1.2px;margin:28px 0 28px;color:var(--tx)}
+.sb{display:flex;align-items:center;margin:0 0;height:62px;border-radius:31px;background:var(--sbg);padding:0 18px;color:var(--tx);text-decoration:none;font-size:16px;gap:14px}.sb .t{flex:1;color:var(--mu)}.sb svg{width:24px;height:24px;fill:var(--tx);flex:none}
+.qa{display:flex;gap:12px;margin:14px 0 0}.qa a{flex:1;height:56px;border-radius:28px;background:var(--sbg);display:flex;align-items:center;justify-content:center;gap:10px;color:var(--tx);text-decoration:none;font-size:16px}.qa svg{width:24px;height:24px;fill:var(--tx)}
+.shc{background:var(--card);border-radius:24px;margin-top:14px;padding:18px 8px 14px}
+.sg{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 0;margin:0}
 .sc{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:var(--tx);min-width:0}
-.ci{width:48px;height:48px;border-radius:50%;background:var(--card);display:flex;align-items:center;justify-content:center;font-weight:500;font-size:20px;color:var(--pr)}
+.ci{width:56px;height:56px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:500;font-size:20px;color:var(--pr)}
 .lb{font-size:13px;margin-top:8px;max-width:86px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mu)}
 .dh{display:flex;align-items:center;justify-content:space-between;margin:38px 0 8px;font-size:16px;color:var(--mu)}
 .stats{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 4px}
@@ -216,8 +218,9 @@ details.cat h3 .m{margin-left:6px}
 .empty{background:var(--card);border-radius:16px;padding:14px;color:var(--mu);font-size:13px;margin-bottom:10px;line-height:1.5}
 </style></head><body>
 <div class=logo>Daily Browser</div>
-<a class=sb href='termux://search'>Search or type web address</a>
-<div class=sg>$tilesHtml</div>
+<a class=sb href='termux://search'><svg viewBox='0 0 24 24'><path d='M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z'/></svg><span class=t>Search Google or type URL</span><svg viewBox='0 0 24 24'><path d='M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17.3,11c0,3 -2.54,5.1 -5.3,5.1S6.7,14 6.7,11H5c0,3.41 2.72,6.23 6,6.72V21h2v-3.28c3.28,-0.48 6,-3.3 6,-6.72h-1.7z'/></svg><svg viewBox='0 0 24 24'><path d='M20,4h-3.17L15,2H9L7.17,4H4C2.9,4 2,4.9 2,6v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6C22,4.9 21.1,4 20,4zM20,18H4V6h4.05l1.83,-2h4.24l1.83,2H20V18zM12,7c-2.76,0 -5,2.24 -5,5s2.24,5 5,5 5,-2.24 5,-5S14.76,7 12,7zM12,15c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3 3,1.34 3,3S13.66,15 12,15z'/></svg></a>
+<div class=qa><a href='https://www.google.com/search?udm=50'><svg viewBox='0 0 24 24'><path d='M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z'/></svg>AI Mode</a><a href='termux://incognito'><svg viewBox='0 0 24 24'><path d='M17.06,13c-1.86,0 -3.42,1.33 -3.82,3.1 -0.95,-0.41 -1.82,-0.3 -2.48,-0.01C10.35,14.31 8.79,13 6.94,13c-2.22,0 -4,1.78 -4,4s1.78,4 4,4c2.02,0 3.66,-1.49 3.94,-3.43 0.34,-0.28 1.06,-0.62 2.24,0.01C13.4,19.51 15.04,21 17.06,21c2.22,0 4,-1.78 4,-4s-1.78,-4 -4,-4zM6.94,19.86c-1.56,0 -2.81,-1.26 -2.81,-2.81s1.26,-2.81 2.81,-2.81 2.81,1.26 2.81,2.81 -1.25,2.81 -2.81,2.81zM17.06,19.86c-1.56,0 -2.81,-1.26 -2.81,-2.81s1.26,-2.81 2.81,-2.81 2.81,1.26 2.81,2.81 -1.26,2.81 -2.81,2.81zM22,10.5H2V12h20v-1.5zM15.5,2.5h-7L7,9.5h10l-1.5,-7z'/></svg>Incognito</a></div>
+<div class=shc><div class=sg>$tilesHtml<a class=sc href='termux://siteedit/new'><span class=ci><svg viewBox='0 0 24 24' width=24 height=24 style='fill:var(--tx)'><path d='M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z'/></svg></span><span class=lb>Add new</span></a></div></div>
 <div class=dh><span>আপনার কাজ</span></div>
 <div class=stats><div class=stat><b>${sites.size}</b>ওয়ার্কস্পেস</div><div class=stat><b>${cmds.size}</b>কমান্ড</div><div class=stat><b>${Jobs.list.count { it.status == "running" }}</b>চলছে</div></div>
 $warn
