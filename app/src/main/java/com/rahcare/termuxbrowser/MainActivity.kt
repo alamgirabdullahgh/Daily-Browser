@@ -188,6 +188,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
+        try { java.io.File(filesDir, "offline_model.task").delete(); java.io.File(filesDir, "offline_model.tmp").delete() } catch (_: Exception) {}   // বাদ দেওয়া অফলাইন মডেলের ফাইল থাকলে জায়গা খালি
         AgentBus.catOverride = { id -> Store.prefs(this).getString("agcat_$id", "") }
         window.statusBarColor = ChromeUi.SURFACE
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -413,7 +414,6 @@ class MainActivity : Activity() {
     override fun onActivityResult(rc: Int, res: Int, data: Intent?) {
         super.onActivityResult(rc, res, data)
         if (Macro.onResult(this, rc, res, data)) return
-        if (rc == LocalBrain.PICK_CODE) { if (res == RESULT_OK) data?.data?.let { LocalBrain.importModel(this, it) }; return }
         if (rc == 4711) {
             val cb = fileCb; fileCb = null
             if (cb == null) return
@@ -3171,7 +3171,6 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         m.menu.add(0, 61, 3, "লগইন তথ্য (ইমেইল-পাসওয়ার্ড)")
         m.menu.add(0, 62, 3, "একসাথে ওয়ার্কস্পেস বানান + অটো-লগইন")
         m.menu.add(0, 63, 3, "AI সহকারী (Gemini কী)")
-        m.menu.add(0, 64, 3, "🧠 অফলাইন মস্তিষ্ক (মডেল)")
         m.menu.add(0, 82, 0, if (Macro.isRecording()) "⏹ রেকর্ডার বন্ধ করুন (সেভ হবে)" else "🔴 রেকর্ডার চালু করুন")
         m.menu.add(0, 6, 5, "অ্যাপ অনুমতি (সেটিংস)")
         m.menu.add(0, 7, 6, "ব্রাউজিং ডেটা মুছুন")
@@ -3258,7 +3257,6 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                 61 -> AutoLogin.credsDialog(this)
                 62 -> AutoLogin.bulkDialog(this) { st -> openSite(st.id); refreshHomes() }
                 63 -> AiRouter.dialog(this)
-                64 -> LocalBrain.dialog(this)
                 82 -> if (Macro.isRecording()) Macro.stopRecording(this, cur?.web) else Macro.startRecording(this, cur?.web)
                 4 -> manage()
                 5 -> status()
