@@ -204,7 +204,7 @@ SETUP
   proot-distro login ubuntu --shared-tmp -- bash /tmp/cm_vnc.sh || { echo §(( §(cat §HOME/.cm_fail 2>/dev/null || echo 0) + 1 )) > §HOME/.cm_fail; echo 'VNC ইনস্টল ব্যর্থ — আবার চাপলে বাকিটা থেকেই শুরু হবে (দুইবার ব্যর্থ হলে উবুন্টু নিজে নতুন করে বসবে)'; exit 1; }; rm -f §HOME/.cm_fail
 fi
 echo '▸ ধাপ ৬/৬: উবুন্টু ডেস্কটপ চালু (VNC)'
-pkill -x proot 2>/dev/null; pkill -x Xtigervnc 2>/dev/null; pkill -f websockify 2>/dev/null; sleep 1
+pkill -x proot 2>/dev/null; pkill -x Xtigervnc 2>/dev/null; pkill -x websockify 2>/dev/null; sleep 1   # pkill -f নয়: ওটা এই স্ক্রিপ্টের নিজের লেখায় "websockify" পেয়ে নিজেকেই মেরে ফেলত (signal 15)
 cat > "§T/cm_run.sh" <<'SETUP'
 export LANG=C.UTF-8 HOME=/root XDG_RUNTIME_DIR=/tmp/runtime-root
 mkdir -p /root/.vnc "§XDG_RUNTIME_DIR" /tmp/.X11-unix; chmod 700 "§XDG_RUNTIME_DIR"
@@ -307,7 +307,7 @@ object Store {
             "if curl -s -o /dev/null --max-time 5 -u tb:@@WEBPW@@ http://127.0.0.1:7681/; then echo 'ওয়েব-টার্মিনাল চালু — নতুন ট্যাব খুলছে'; else echo 'ttyd চালু হয়নি — উপরের ত্রুটি দেখুন'; exit 1; fi"),
         Cmd("d13", "⏹ আটকে থাকা প্যাকেজ কাজ থামান",
             "pkill -x apt 2>/dev/null; pkill -x apt-get 2>/dev/null; pkill -x dpkg 2>/dev/null; sleep 1; dpkg --configure -a --force-confold 2>&1 | tail -5; echo 'থামানো হয়েছে — এখন নতুন কমান্ড চালাতে পারেন'"),
-        Cmd("d11", "কম্পিউটার মোড বন্ধ", "pkill -x proot; pkill -x Xtigervnc; pkill -f websockify; pkill -f \"com.termux.x11.CmdEntry\"\"Point\"; echo বন্ধ হয়েছে"),
+        Cmd("d11", "কম্পিউটার মোড বন্ধ", "pkill -x proot; pkill -x Xtigervnc; pkill -x websockify; pkill -f \"com.termux.x11.CmdEntry\"\"Point\"; echo বন্ধ হয়েছে"),
         Cmd("d15", "🎧 রুকইয়াহ অডিও প্যাক ডাউনলোড (৩২kbps×১.২০)", AUDIO_PACK, false),
         Cmd("bridge", "🌉 Termux-ব্রিজ চালু (সব ওয়ার্কস্পেসের এজেন্ট ফোনে কাজ চালাবে)", BRIDGE, false),
     ) + CliAgents.cmds
@@ -428,6 +428,11 @@ object Store {
             out.filter { it.id == "d17" }.forEach { o -> defaults.firstOrNull { it.id == "d17" }?.let { n -> o.script = n.script } }
             changed = true
         }
+        // v32: ধাপ ৬/৬-এ "pkill -f websockify" স্ক্রিপ্টকে নিজেই মেরে ফেলত (Process completed signal 15) — ফোনের পুরনো স্ক্রিপ্ট বদলাই
+        if (sp(c).getInt("ver", 1) < 32) {
+            out.filter { it.id == "d17" || it.id == "d11" }.forEach { o -> defaults.firstOrNull { it.id == o.id }?.let { n -> o.script = n.script } }
+            changed = true
+        }
         for (d in defaults) if (d.id !in seen && out.none { it.id == d.id }) { out.add(d.copy()); changed = true }
         if (changed) save(c, out)
         return out
@@ -436,7 +441,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 31)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 32)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 
