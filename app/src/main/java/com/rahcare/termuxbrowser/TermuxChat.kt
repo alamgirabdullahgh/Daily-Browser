@@ -17,11 +17,15 @@ object TermuxChat {
         "(termux-bridge|\\.ssh|id_rsa|id_ed25519|\\.git-credentials|\\.netrc|logins\\.md|daily-browser-secrets|\\.tb/|shared_prefs|github_pat_|ghp_[A-Za-z0-9]|\\bprintenv\\b|\\benv\\b|\\bexport\\s+-p\\b|\\bGH_TOKEN\\b|\\bmkfs|\\bdd\\s+[^|;&]*of=/dev|:\\(\\)\\s*\\{|\\brm\\s+(-[a-zA-Z]+\\s+)+(/|~|\\\$HOME|/sdcard|/storage/emulated/0|/storage/emulated)/?(\\s|\$))",
         RegexOption.IGNORE_CASE)
 
-    private val SAFE_FIRST = setOf("ls", "pwd", "df", "du", "date", "uname", "whoami", "uptime", "free", "which", "stat", "id", "hostname", "getprop", "wc", "echo", "find", "termux-battery-status")
+    private val SAFE_FIRST = setOf("ls", "pwd", "df", "du", "date", "uname", "whoami", "uptime", "free", "which", "stat", "id", "hostname", "getprop", "wc", "echo", "find", "termux-battery-status",
+        "termux-torch", "termux-volume", "termux-brightness", "termux-vibrate", "termux-toast")
     private val PIPE_OK = setOf("sort", "uniq", "head", "tail", "wc", "grep")
     private val META = Regex("[;&<>`\\\$(){}\\\\\\n\\r]")
     private val FIND_BAD = Regex("(^|\\s)-(delete|exec|execdir|ok|okdir|fprint\\w*|fls)\\b")
     private val SECRET = Regex("(github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_\\-]{30,}|sk-[A-Za-z0-9_\\-]{20,}|eyJ[A-Za-z0-9_\\-]{20,}\\.[A-Za-z0-9_\\-]{10,})")
+
+    /** এসব থাকলে "সবসময়" মনে রাখা হয় না — প্রতিবার জিজ্ঞেস করে */
+    private val RISKY = Regex("(>|\\b(rm|rmdir|mv|cp|dd|shred|truncate|delete|uninstall|remove|purge|pkg|apt|pip|npm|curl|wget|ssh|scp|su|chmod|chown|kill|pkill|bash|sh|python\\d?|node|eval|am|pm|termux-sms\\S*|termux-telephony\\S*)\\b)")
 
     fun mask(s: String): String = SECRET.replace(s, "***")
 
@@ -40,6 +44,9 @@ object TermuxChat {
     }
 
     private fun confirm(act: Activity, cmd: String, why: String): Boolean {
+        val saved = Store.prefs(act).getStringSet("tx_always", emptySet()) ?: emptySet()
+        val rememberable = !RISKY.containsMatchIn(cmd)
+        if (rememberable && cmd in saved) return true
         val latch = CountDownLatch(1)
         var ok = false
         act.runOnUiThread {
@@ -50,6 +57,12 @@ object TermuxChat {
                     .setPositiveButton("চালাও") { _, _ -> ok = true; latch.countDown() }
                     .setNegativeButton("না") { _, _ -> latch.countDown() }
                     .setOnCancelListener { latch.countDown() }
+                    .apply {
+                        if (rememberable) setNeutralButton("সবসময় চালাও") { _, _ ->
+                            Store.prefs(act).edit().putStringSet("tx_always", saved + cmd).apply()
+                            ok = true; latch.countDown()
+                        }
+                    }
                     .show()
             } catch (_: Exception) { latch.countDown() }
         }

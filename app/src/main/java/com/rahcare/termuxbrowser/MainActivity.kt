@@ -75,6 +75,8 @@ class MainActivity : Activity() {
     private var cur: Tab? = null
 
     /** Browser MCP (AgentBrowser) যে ট্যাবগুলো চালায় — সব কল মেইন থ্রেডে আসে */
+    fun agWebOpen(url: String) { agentHost.open(url, true) }
+
     private val agentHost = object : AgentHost {
         override fun snapshot(): List<AgentTab> = tabs.map { AgentTab(it.aid, it.title, it.web.url ?: it.url, it === cur, it.sleepUrl.isNotEmpty()) }
         override fun webOf(id: String?): WebView? = (if (id == null) cur else tabs.firstOrNull { it.aid == id })?.web

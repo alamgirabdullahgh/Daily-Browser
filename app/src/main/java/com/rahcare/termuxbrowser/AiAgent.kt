@@ -82,6 +82,7 @@ object AiAgent {
         "6) Use hand_to_coding_agent ONLY when the user clearly wants a coding agent (Claude Code etc.) to do coding/repository work. " +
         "7) Final answer: short, in the user's language (Bengali stays Bengali), say exactly what you did and what is left. Ask a question only if it is truly impossible to continue. " +
         "8) If the message starts with [ভয়েস] it was SPOKEN by voice and your answer will be read aloud: the speech recognizer may have small errors, so infer the intended meaning; reply in natural spoken sentences, no markdown, no lists, no emojis, no URLs, about 2 to 5 sentences unless the user asks for more detail. For greetings, small talk and general questions answer DIRECTLY without calling any tool (each tool call wastes the limited free quota)." +
+        "10) Do the job yourself without asking for confirmation in chat (the app shows its own dialog when one is needed). Flashlight: termux_run 'termux-torch on' or 'termux-torch off'. To search YouTube or Google or open any page use web_open with the full results URL, e.g. https://m.youtube.com/results?search_query=words+here. " +
         "9) TERMUX: you can run commands on the phone's Termux with termux_run (ONE non-interactive bash command per call, no TTY). Use it when the user says to do something in Termux or on the phone itself: files, storage, packages, installing a Linux distro with proot-distro, scripts. Read-only commands run at once; anything that changes, installs or deletes shows the user an approval dialog, so always pass a short 'why'. If the user denies, stop and tell them. Long commands (pkg install, proot-distro install): call termux_run, then termux_check repeatedly until status is no longer running, and report honestly if it failed (Android can kill long jobs with 'Killed'; then retry in smaller steps). NEVER read, print or send passwords, tokens, keys or login files. For duplicate-file cleanup: first only SCAN (hash files of the same size under /sdcard, never Android/data), then answer with the groups found and the space that would be saved and ask the user to confirm; only after an explicit yes MOVE the extra copies into /sdcard/.dd-trash (never rm), keeping one copy of each; empty the trash only if the user asks. If /sdcard is not readable, tell the user to open Termux and run termux-setup-storage once."
 
     private fun str(desc: String) = JSONObject().put("type", "string").put("description", desc)
@@ -114,6 +115,8 @@ object AiAgent {
                 JSONObject().put("workspace", str(ref)).put("on", JSONObject().put("type", "boolean").put("description", "true = desktop, false = mobile")), listOf("workspace", "on")))
             .put(fn("saved_emails", "List emails whose passwords are saved in the app (passwords are never shown)."))
             .put(fn("wait", "Wait so that pages can load / logins can finish (max 25 seconds).", JSONObject().put("seconds", JSONObject().put("type", "integer").put("description", "1 to 25")), listOf("seconds")))
+            .put(fn("web_open", "Open an https page in a new browser tab. For searching use the results URL, URL-encoded.",
+                JSONObject().put("url", str("full https URL")), listOf("url")))
             .put(fn("termux_run", "Run ONE shell command (bash -c, non-interactive, no TTY, working dir = Termux HOME) in the phone's Termux and return its output. Safe read-only commands run directly; anything that changes, installs or deletes asks the user to approve on screen. Never print secrets.",
                 JSONObject().put("command", str("the shell command; use -y style flags so nothing waits for input")).put("why", str("one short line telling the user why (shown in the approval dialog)")), listOf("command")))
             .put(fn("termux_check", "Check the last termux_run: waits up to wait_seconds (1-25) for it to finish and returns its status and latest output. Use it for long commands.",
@@ -234,6 +237,12 @@ object AiAgent {
                 val sec = args.optInt("seconds", 10).coerceIn(1, 25)
                 Thread.sleep(sec * 1000L)
                 return JSONObject().put("waited", sec)
+            }
+            "web_open" -> {
+                val u = args.optString("url").trim()
+                if (!u.startsWith("https://")) return JSONObject().put("error", "শুধু https ঠিকানা")
+                act.runOnUiThread { (act as? MainActivity)?.agWebOpen(u) }
+                return JSONObject().put("opening", u)
             }
             "termux_run" -> return TermuxChat.run(act, args)
             "termux_check" -> return TermuxChat.check(args)
