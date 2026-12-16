@@ -687,7 +687,7 @@ class MainActivity : Activity() {
         w.addJavascriptInterface(blobBridge, "DailyDl")
         w.addJavascriptInterface(MacroBridge(this), "DailyMacro"); Macro.host = macroHost   // অটো-রেকর্ডার
         w.addJavascriptInterface(CliBridge(this) { w.url?.startsWith("http://127.0.0.1:${CliAgents.WEB_PORT}/") == true }, "DailyCli")   // CLI চ্যাট-পাতার লগইন (শুধু ওই পাতায় সক্রিয়)
-        if (url != null && url.startsWith(AGENT)) w.addJavascriptInterface(VoiceBridge(this, { w.url?.startsWith(AGENT) == true }, { js -> w.evaluateJavascript(js, null) }, { addAgentFlow() }, { AiRouter.dialog(this) { pushAgents() } }), "DailyVoice")
+        w.addJavascriptInterface(VoiceBridge(this, { w.url?.startsWith(AGENT) == true }, { js -> w.evaluateJavascript(js, null) }, { addAgentFlow() }, { AiRouter.dialog(this) { pushAgents() } }), "DailyVoice")
         t.site = siteOk
         t.profileName = incName
         t.incognito = incName != null
