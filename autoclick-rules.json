@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "profiles": {
     "claude": {
       "fillSel": [
@@ -13,9 +13,24 @@
       ],
       "sendRe": "send message|send",
       "notRe": "stop|cancel|dictate|microphone|upgrade|attach|add files"
+    },
+    "youtube": {
+      "prepRe": "^search youtube$",
+      "fillSel": [
+        "input[name=\"search_query\"]",
+        "input.searchbox-input",
+        "input[aria-label=\"Search YouTube\"]"
+      ],
+      "sendSel": [
+        "form.searchbox-form button[aria-label*=\"Search\" i]:not([aria-label*=\"voice\" i])",
+        "button[aria-label=\"Search YouTube\"]"
+      ],
+      "sendRe": "^search( youtube)?$",
+      "notRe": "voice|microphone|menu|clear|back|cancel|বাতিল"
     }
   },
   "hosts": {
-    "claude.ai": "claude"
+    "claude.ai": "claude",
+    "m.youtube.com": "youtube"
   }
 }
