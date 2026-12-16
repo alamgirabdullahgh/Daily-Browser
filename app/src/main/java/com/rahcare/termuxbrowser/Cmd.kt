@@ -211,8 +211,11 @@ mkdir -p /root/.vnc "§XDG_RUNTIME_DIR" /tmp/.X11-unix; chmod 700 "§XDG_RUNTIME
 rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
 printf '%s\n' "§VNCPW" | vncpasswd -f > /root/.vnc/passwd; chmod 600 /root/.vnc/passwd
 Xtigervnc :1 -rfbport 5901 -localhost -geometry 1280x720 -depth 24 -SecurityTypes VncAuth -rfbauth /root/.vnc/passwd -desktop Ubuntu -AlwaysShared >/tmp/cm_vnc.log 2>&1 &
-sleep 3
-DISPLAY=:1 dbus-launch --exit-with-session startxfce4 >/tmp/cm_xfce.log 2>&1 &
+for i in §(seq 1 90); do [ -S /tmp/.X11-unix/X1 ] && break; sleep 1; done
+sleep 2
+export DISPLAY=:1
+( n=0; while [ §n -lt 6 ]; do echo "--- startxfce4 চেষ্টা §n ---" >>/tmp/cm_xfce.log; dbus-launch --exit-with-session startxfce4 >>/tmp/cm_xfce.log 2>&1; n=§((n+1)); sleep 4; done ) &
+( sleep 40; if [ -z "§(pidof xfwm4 2>/dev/null)" ]; then echo '--- সরাসরি চালানোর বিকল্প ---' >>/tmp/cm_xfce.log; dbus-launch --exit-with-session sh -c 'xfwm4 --compositor=off & xfce4-panel & xfdesktop & wait' >>/tmp/cm_xfce.log 2>&1; fi ) &
 exec websockify --web /usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901
 SETUP
 ( for i in §(seq 1 90); do curl -fs --max-time 2 -o /dev/null http://127.0.0.1:6080/vnc.html && break; sleep 1; done; echo 'ডেস্কটপ সার্ভার চালু — ডেইলি ব্রাউজারের ট্যাবে খুলছে'; am start --user 0 -n com.rahcare.termuxbrowser/com.rahcare.termuxbrowser.MainActivity >/dev/null 2>&1 ) &
@@ -441,6 +444,11 @@ object Store {
             out.filter { it.id == "d17" }.forEach { o -> defaults.firstOrNull { it.id == "d17" }?.let { n -> o.script = n.script } }
             changed = true
         }
+        // v34: ডেস্কটপ কালো পর্দায় আটকাত (পর্দা তৈরির আগেই XFCE চালু হয়ে মরত) — পর্দা তৈরির অপেক্ষা, পুনরায় চেষ্টা ও সরাসরি চালানোর বিকল্প; ফোনের পুরনো স্ক্রিপ্ট বদলাই
+        if (sp(c).getInt("ver", 1) < 34) {
+            out.filter { it.id == "d17" }.forEach { o -> defaults.firstOrNull { it.id == "d17" }?.let { n -> o.script = n.script } }
+            changed = true
+        }
         for (d in defaults) if (d.id !in seen && out.none { it.id == d.id }) { out.add(d.copy()); changed = true }
         if (changed) save(c, out)
         return out
@@ -449,7 +457,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 33)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 34)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 
