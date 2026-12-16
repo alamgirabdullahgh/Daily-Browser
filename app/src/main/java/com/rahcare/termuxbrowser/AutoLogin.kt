@@ -491,6 +491,9 @@ return 'started'}catch(x){return 'err'}})(${JSONObject.quote(email)},${JSONObjec
             val text = o.optString("text")
             seen.add(id.toString()); pref(act).edit().putStringSet("al_ai_seen", seen).apply()
             if (text.isBlank()) continue
+            // হাবে এজেন্ট বাছা (target) থাকলে কাজ ওই এজেন্টের নিজের ওয়ার্কস্পেসেই যাবে — Gemini রাউটার ছোঁবে না। ব্রাউজারের নিজের কাজ (লগইন/গ্র্যাব/চ্যাট) আগের মতোই
+            val tg = o.optString("target")
+            if (tg.isNotEmpty() && tg != "browser" && !isBrowserTask(act, text)) continue
             val pr = AiAgent.prepare(act, text)
             jobs.add(Triple(id, pr.first, pr.first + pr.second))
         }
