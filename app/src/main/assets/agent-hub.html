@@ -44,7 +44,7 @@ input#tok{flex:1;font:inherit;padding:9px;border:1px solid var(--bd);border-radi
 <header><span>🧭 Daily Agent</span><span style="display:flex;align-items:center;gap:10px"><span id="ts" style="font-weight:400;font-size:12px;color:var(--mu)"></span><button id="clr" type="button" onclick="clearChat()">🗑 চ্যাট সাফ</button></span></header>
 <div id="setup"><b>প্রথমবার: GitHub টোকেন দিন (শুধু এই ফোনে থাকবে)</b><input id="tok" type="password" placeholder="github_pat_..."><button onclick="saveTok()" style="padding:10px">সংরক্ষণ</button></div>
 <main id="m"><div id="vlog"></div><div id="tasks"></div><div><b style="font-size:13px">ঘটনা</b><div id="evs"></div></div></main>
-<footer id="f"><div id="chips"></div><div class="box"><textarea id="t" rows="3" oninput="grow(this);upd()" onkeyup="grow(this)" onpaste="setTimeout(()=>grow(this),0)" placeholder="Write a message  ·  একাধিক এজেন্টকে একসাথে: নতুন লাইনে @gemini … @claude … · ফোনে কাজ: Termux-এ … করো"></textarea><div id="vrow"><button class="vb" id="mic" type="button" aria-label="কথা বলুন" onclick="micTap()">🎙</button><button class="vb" id="cvb" type="button" aria-label="চলমান কথোপকথন" onclick="cvTap()">🗣</button><button class="vb" id="lgb" type="button" aria-label="ভাষা" onclick="lgTap()" style="font-size:14px;font-weight:700">বাং</button><button class="vb" id="mtb" type="button" aria-label="উত্তর শোনানো" onclick="mtTap()">🔊</button><span id="vst"></span></div><div class="tools"><button class="ic" type="button" aria-label="ফাইল যোগ করুন" onclick="document.getElementById('fi').click()">+</button><input id="fi" type="file" multiple hidden onchange="addFiles(this)"><div class="selw"><button id="selb" type="button" aria-label="এজেন্ট" onclick="toggleSel(event)">🤖 এজেন্ট ▾</button><div id="selm"></div></div><span class="sp"></span><button class="send" id="sb" type="button" aria-label="পাঠাও" onclick="send()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div></footer>
+<footer id="f"><div id="chips"></div><div class="box"><textarea id="t" rows="3" oninput="grow(this);upd()" onkeyup="grow(this)" onpaste="setTimeout(()=>grow(this),0)" placeholder="Give instructions"></textarea><div id="vrow"><button class="vb" id="lgb" type="button" aria-label="ভাষা" onclick="lgTap()" style="font-size:14px;font-weight:700">বাং</button><button class="vb" id="mtb" type="button" aria-label="উত্তর শোনানো" onclick="mtTap()">🔊</button><span id="vst"></span></div><div class="tools"><button class="ic" type="button" aria-label="ফাইল যোগ করুন" onclick="document.getElementById('fi').click()">+</button><input id="fi" type="file" multiple hidden onchange="addFiles(this)"><div class="selw"><button id="selb" type="button" aria-label="এজেন্ট" onclick="toggleSel(event)">যোগ করুন ▾</button><div id="selm"></div></div><span class="sp"></span><button class="vb" id="mic" type="button" aria-label="কথা বলুন" onclick="micTap()" oncontextmenu="return false" style="width:42px;min-width:42px;padding:0">🎙</button><button class="send" id="sb" type="button" aria-label="পাঠাও" onclick="send()" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></div></footer>
 <script>
 const REPO="alamgirabdullahgh/daily-ruqyah",BR="agent-bus",API=`https://api.github.com/repos/${REPO}/contents/bus.json`;
 const tok=()=>localStorage.getItem("gh_tok")||"";
@@ -82,7 +82,7 @@ async function refresh(){try{draw((await load()).d)}catch(e){document.getElement
 let AGS=[],SEL="";try{SEL=localStorage.getItem("ag_sel")||""}catch(e){}
 const curAg=()=>AGS.find(a=>a.id===SEL)||AGS[0]||{id:"",label:"যোগ করুন",ver:""};
 function drawSel(){const a=curAg();SEL=a.id;
-  document.getElementById("selb").innerHTML='🤖 এজেন্ট <span class="v">· '+esc(a.label)+'</span> ▾';
+  document.getElementById("selb").innerHTML=esc(a.label)+' ▾';
   const multi=new Set(AGS.map(x=>x.cat||'text')).size>1;let lg=null;
   const gcount={};AGS.forEach(x=>{const g=x.cat||'text';gcount[g]=(gcount[g]||0)+1});
   // একটা ক্যাটাগরিতে মাত্র একটাই এজেন্ট থাকলে আলাদা হেডিং দেখানো হয় না — নইলে "অডিও" হেডিংয়ের ঠিক নিচে
@@ -141,8 +141,8 @@ try{LANG=localStorage.getItem("dv_lang")||"bn-BD";MUTE=localStorage.getItem("dv_
 function vsave(){try{localStorage.setItem("dv_lang",LANG);localStorage.setItem("dv_mute",MUTE?"1":"0");localStorage.setItem("dv_conv",CONV?"1":"0")}catch(e){}}
 function vst(s){document.getElementById("vst").textContent=s||""}
 function vui(){const g=id=>document.getElementById(id),on=(b,c)=>{b.style.background=c||"transparent";b.style.color=c?"#fff":""};
-  g("mic").textContent=SPK?"⏹":LIS?"👂":BUSY?"…":"🎙";on(g("mic"),LIS?"var(--r)":SPK?"var(--w)":BUSY?"var(--mu)":"");
-  on(g("cvb"),CONV?"var(--g)":"");g("lgb").textContent=LANG==="bn-BD"?"বাং":"EN";g("mtb").textContent=MUTE?"🔇":"🔊"}
+  g("mic").textContent=SPK?"🗣":LIS?"👂":BUSY?"…":"🎙";on(g("mic"),LIS?"var(--r)":SPK?"var(--w)":BUSY?"var(--mu)":CONV?"var(--g)":"");
+  g("lgb").textContent=LANG==="bn-BD"?"বাং":"EN";g("mtb").textContent=MUTE?"🔇":"🔊"}
 const WAKE=/^\s*(?:hey\s+|হেই\s+)?(?:daily|my|ডেইলি|ডেলি|মাই)\s*(?:agent|এজেন্ট)[\s,।!?]*/i;let AWAKE=0;
 function vlisten(){if(!DV||document.hidden)return;if(SPK){DV.stopSpeak();SPK=false}DV.listen(LANG)}
 function vafter(){if(CONV)setTimeout(()=>{if(CONV&&!LIS&&!SPK&&!BUSY)vlisten()},500)}
@@ -180,6 +180,10 @@ function micTap(){if(!DV){alert("ভয়েস শুধু অ্যাপে
 function cvTap(){if(!DV)return;CONV=!CONV;vsave();if(CONV){if(!LIS&&!SPK&&!BUSY)vlisten()}else{if(LIS){DV.stopListen();LIS=false}vst("")}vui()}
 function lgTap(){LANG=LANG==="bn-BD"?"en-US":"bn-BD";vsave();vui()}
 function mtTap(){MUTE=!MUTE;vsave();if(MUTE&&SPK){DV.stopSpeak();SPK=false;vafter()}if(!MUTE&&DV){SPK=true;vst("শব্দ পরীক্ষা…");DV.speak(LANG==="bn-BD"?"আমি ডেইলি এজেন্ট। এখন আমি কথা বলছি, আপনি কি আমার কণ্ঠ শুনতে পাচ্ছেন?":"I am Daily Agent. Can you hear my voice?",LANG)}vui()}
+(function(){const b=document.getElementById("mic");let tm=0,lp=false;
+  b.addEventListener("touchstart",()=>{lp=false;tm=setTimeout(()=>{lp=true;cvTap();vst(CONV?"কথোপকথন চালু (আবার চেপে ধরলে বন্ধ)":"কথোপকথন বন্ধ")},650)},{passive:true});
+  b.addEventListener("touchend",()=>clearTimeout(tm));b.addEventListener("touchmove",()=>clearTimeout(tm));
+  const orig=window.micTap;window.micTap=function(){if(lp){lp=false;return}orig()}})();
 if(DV){document.getElementById("vrow").style.display="flex";vui();vst("🎙 চেপে বলুন · 🔊 চেপে শব্দ পরীক্ষা")}
 document.addEventListener("visibilitychange",()=>{if(!DV)return;if(document.hidden){if(LIS){DV.stopListen();LIS=false;vui()}}else if(CONV&&!LIS&&!SPK&&!BUSY)vlisten()});
 start();

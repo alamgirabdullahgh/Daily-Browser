@@ -52,8 +52,22 @@ object Voice {
     private fun emit(type: String, text: String = "") { main.post { sink?.invoke(type, text) } }
 
     // ───────── কান ─────────
+    /** শোনা শুরু/শেষের "টুং" আওয়াজ আসে স্পিচ-সার্ভিস থেকে; ওই মুহূর্তে কয়েকটি স্ট্রিম চুপ করে পরে ফেরানো হয় */
+    @Volatile private var quiet = false
+    @Volatile private var lastCtx: Context? = null
+    private val uiH = android.os.Handler(android.os.Looper.getMainLooper())
+    private val STREAMS = intArrayOf(android.media.AudioManager.STREAM_NOTIFICATION, android.media.AudioManager.STREAM_SYSTEM, android.media.AudioManager.STREAM_MUSIC)
+    private fun hush(a: Context, on: Boolean) {
+        if (on == quiet) return
+        quiet = on
+        val am = a.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        for (st in STREAMS) try { am.adjustStreamVolume(st, if (on) android.media.AudioManager.ADJUST_MUTE else android.media.AudioManager.ADJUST_UNMUTE, 0) } catch (_: Exception) {}
+    }
+    private fun unhushLater(a: Context, ms: Long) { uiH.postDelayed({ hush(a, false) }, ms) }
+
     fun listen(a: Activity, lang: String, s: (String, String) -> Unit) {
         sink = s
+        lastCtx = a.applicationContext
         stopSpeak()
         if (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingAct = a; pendingLang = lang
@@ -65,15 +79,17 @@ object Voice {
         val r = SpeechRecognizer.createSpeechRecognizer(a)
         rec = r
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(p: Bundle?) { emit("ready") }
+            override fun onReadyForSpeech(p: Bundle?) { emit("ready"); unhushLater(a, 700) }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(v: Float) {}
             override fun onBufferReceived(b: ByteArray?) {}
-            override fun onEndOfSpeech() { emit("end") }
+            override fun onEndOfSpeech() { hush(a, true); emit("end") }
             override fun onError(e: Int) {
+                hush(a, true); unhushLater(a, 800)
                 emit("error", if (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) "nomatch" else if (e == 12 || e == 13) "offline_pack" else "code$e")
             }
             override fun onResults(b: Bundle?) {
+                unhushLater(a, 800)
                 val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 emit(if (t.isBlank()) "error" else "final", if (t.isBlank()) "nomatch" else t)
             }
@@ -92,10 +108,12 @@ object Voice {
             if (!LocalBrain.online(a)) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
         }
+        hush(a, true)
         r.startListening(i)
+        unhushLater(a, 2500)   // কোনো কারণে "ready" না এলেও আওয়াজ চিরতরে বন্ধ থাকবে না
     }
 
-    fun stopListen() { try { rec?.cancel() } catch (_: Exception) {} }
+    fun stopListen() { try { rec?.cancel() } catch (_: Exception) {}; lastCtx?.let { unhushLater(it, 800) } }
 
     /** MainActivity.onRequestPermissionsResult থেকে */
     fun onPerm(granted: Boolean) {
