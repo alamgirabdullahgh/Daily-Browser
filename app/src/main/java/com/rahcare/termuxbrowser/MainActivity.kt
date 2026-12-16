@@ -687,7 +687,7 @@ class MainActivity : Activity() {
         w.addJavascriptInterface(blobBridge, "DailyDl")
         w.addJavascriptInterface(MacroBridge(this), "DailyMacro"); Macro.host = macroHost   // অটো-রেকর্ডার
         w.addJavascriptInterface(CliBridge(this) { w.url?.startsWith("http://127.0.0.1:${CliAgents.WEB_PORT}/") == true }, "DailyCli")   // CLI চ্যাট-পাতার লগইন (শুধু ওই পাতায় সক্রিয়)
-        if (url != null && url.startsWith(AGENT)) w.addJavascriptInterface(VoiceBridge(this, { w.url?.startsWith(AGENT) == true }, { js -> w.evaluateJavascript(js, null) }, { addAgentFlow() }, { AiRouter.dialog(this) }), "DailyVoice")
+        if (url != null && url.startsWith(AGENT)) w.addJavascriptInterface(VoiceBridge(this, { w.url?.startsWith(AGENT) == true }, { js -> w.evaluateJavascript(js, null) }, { addAgentFlow() }, { AiRouter.dialog(this) { pushAgents() } }), "DailyVoice")
         t.site = siteOk
         t.profileName = incName
         t.incognito = incName != null
@@ -2985,9 +2985,8 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
         val hub = tabs.filter { it.url.startsWith(AGENT) }
         if (hub.isEmpty()) return
         val arr = org.json.JSONArray()
-        AgentBus.agentsIn(Sites.all(this).filter { !Sites.isReserve(this, it) }).filter { !AgentBus.isMedia(it) }.forEach { id ->   // অডিও/ইমেজ/ভিডিও আলাদা এজেন্ট নয়: Gemini-র API-ই বানায়
-            arr.put(org.json.JSONObject().put("id", id).put("label", AgentBus.label(id)).put("cat", AgentBus.groupOf(id)).put("catLabel", AgentBus.groupLabel(AgentBus.groupOf(id))).put("ver", Store.prefs(this).getString("agver_$id", "") ?: ""))
-        }
+        // শুধু যে এজেন্টের API key যুক্ত আছে সে-ই তালিকায় (key দেখে চেনা হয়)
+        if (AiRouter.hasKey(this)) arr.put(org.json.JSONObject().put("id", "gemini").put("label", "Gemini").put("cat", "api").put("catLabel", "").put("ver", AiRouter.lastModel(this)))
         hub.forEach { it.web.evaluateJavascript("if(window.setAgents)setAgents($arr)", null) }
     }
 

@@ -79,20 +79,20 @@ async function delTask(id){
   alert("বাতিল করা যায়নি, আবার চেষ্টা করুন")}
 function now_(){return new Date().toISOString().slice(0,16).replace("T"," ")}
 async function refresh(){try{draw((await load()).d)}catch(e){document.getElementById("ts").textContent="সংযোগ সমস্যা ("+e.message+")"}}
-let AGS=[{id:"claude",label:"Claude",ver:""}],SEL="";try{SEL=localStorage.getItem("ag_sel")||""}catch(e){}
-const curAg=()=>AGS.find(a=>a.id===SEL)||AGS.find(a=>a.id==="claude")||AGS[0];
+let AGS=[],SEL="";try{SEL=localStorage.getItem("ag_sel")||""}catch(e){}
+const curAg=()=>AGS.find(a=>a.id===SEL)||AGS[0]||{id:"",label:"যোগ করুন",ver:""};
 function drawSel(){const a=curAg();SEL=a.id;
   document.getElementById("selb").innerHTML='🤖 এজেন্ট <span class="v">· '+esc(a.label)+'</span> ▾';
   const multi=new Set(AGS.map(x=>x.cat||'text')).size>1;let lg=null;
   const gcount={};AGS.forEach(x=>{const g=x.cat||'text';gcount[g]=(gcount[g]||0)+1});
   // একটা ক্যাটাগরিতে মাত্র একটাই এজেন্ট থাকলে আলাদা হেডিং দেখানো হয় না — নইলে "অডিও" হেডিংয়ের ঠিক নিচে
   // "অডিও এজেন্ট" অপশন এসে একই কথা দুইবার দেখাত। একাধিক থাকলে (যেমন কোডিং: Claude/Gemini/Grok) হেডিং থাকে।
-  document.getElementById("selm").innerHTML=AGS.map(x=>{const g=x.cat||'text';let h='';if(multi&&g!==lg&&gcount[g]>1){lg=g;h='<div class="grp">'+esc(x.catLabel||'')+'</div>'}return h+'<div class="opt'+(x.id===SEL?' on':'')+'" data-id="'+esc(x.id)+'">'+esc(x.label)+(x.ver?' <span class="v">'+esc(x.ver)+'</span>':'')+'</div>'}).join("")+'<div class="grp"></div><div class="opt" data-act="add">＋ এজেন্ট যোগ করুন</div><div class="opt" data-act="key">⚙ AI সহকারী (Gemini কী)</div>'}
+  document.getElementById("selm").innerHTML=AGS.map(x=>{const g=x.cat||'text';let h='';if(multi&&g!==lg&&gcount[g]>1){lg=g;h='<div class="grp">'+esc(x.catLabel||'')+'</div>'}return h+'<div class="opt'+(x.id===SEL?' on':'')+'" data-id="'+esc(x.id)+'">'+esc(x.label)+(x.ver?' <span class="v">'+esc(x.ver)+'</span>':'')+'</div>'}).join("")+'<div class="grp"></div><div class="opt" data-act="add">＋ API key দিয়ে এজেন্ট যোগ করুন</div>'}
 function toggleSel(ev){ev.stopPropagation();document.getElementById("selm").classList.toggle("open")}
 document.addEventListener("click",ev=>{const m=document.getElementById("selm"),o=ev.target.closest&&ev.target.closest(".opt");
   if(o&&o.dataset.act){try{o.dataset.act==="add"?DailyVoice.addAgent():DailyVoice.aiKey()}catch(e){alert("এটা শুধু অ্যাপের ভেতরের হাবে চলে")}}else if(o){SEL=o.dataset.id;try{localStorage.setItem("ag_sel",SEL)}catch(e){}drawSel()}m.classList.remove("open")});
 /* অ্যাপ ব্রাউজারের হোমপেজের ওয়ার্কস্পেস থেকে এজেন্টের তালিকা এখানে পাঠায় (নাম + জানা থাকলে সংস্করণ) */
-window.setAgents=function(l){try{if(Array.isArray(l)&&l.length)AGS=l;drawSel()}catch(e){}};
+window.setAgents=function(l){try{if(Array.isArray(l))AGS=l;drawSel()}catch(e){}};
 drawSel();
 const FILES=[];const MAXB=25*1024*1024;
 const sz=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
@@ -119,6 +119,8 @@ function splitTargets(body){
   return out.length?out:[{target:curAg().id,text:body}]}
 async function send(){
   const t=document.getElementById("t"),sb=document.getElementById("sb"),text=t.value.trim();if(!text&&!FILES.length)return;
+  if(curAg().id==="gemini"&&DV&&text&&!FILES.length&&!BUSY){t.value="";t.style.height="";upd();vask(text);return}
+  if(!AGS.length){alert("আগে ＋ API key দিয়ে একটা এজেন্ট যোগ করুন");return}
   const fs=[...FILES];sb.disabled=true;t.disabled=true;let done=[];
   try{for(let k=0;k<fs.length;k++){document.getElementById("ts").textContent="ফাইল পাঠানো "+(k+1)+"/"+fs.length+"…";done.push(await upload(fs[k],k))}}
   catch(e){alert("ফাইল পাঠানো যায়নি: "+e.message);t.disabled=false;upd();return}

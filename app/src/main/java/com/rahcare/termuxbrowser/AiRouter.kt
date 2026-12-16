@@ -196,7 +196,17 @@ object AiRouter {
     private fun dp(a: Activity, v: Int) = (v * a.resources.displayMetrics.density).toInt()
 
     /** মেনু: Gemini API কী (ও মডেল) সেট/মোছা */
-    fun dialog(a: Activity) {
+    /** key-র গড়ন দেখে কোন AI তা চেনে */
+    fun detect(key: String): String = when {
+        key.startsWith("AIza") -> "Gemini"
+        key.startsWith("sk-ant-") -> "Claude (Anthropic)"
+        key.startsWith("xai-") -> "Grok (xAI)"
+        key.startsWith("sk-") -> "OpenAI"
+        key.startsWith("gsk_") -> "Groq"
+        else -> ""
+    }
+
+    fun dialog(a: Activity, onSaved: () -> Unit = {}) {
         val l = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(a, 20), dp(a, 8), dp(a, 20), 0) }
         l.addView(TextView(a).apply {
             textSize = 12f
@@ -204,14 +214,18 @@ object AiRouter {
                 (if (lastModel(a).isNotBlank()) "চলছে: " + lastModel(a) + " (মডেল নিজে বাছাই হয়; ব্যর্থ হলে পরেরটায় যায়)\n" else "মডেল নিজে বাছাই হবে; ব্যর্থ হলে পরেরটায় যাবে।\n") +
                 "Google AI Studio (aistudio.google.com) থেকে বিনামূল্যে API কী নিন। কী ফোনে এনক্রিপ্টেড থাকে। হাব-চ্যাটের লেখা (পাসওয়ার্ড বাদে) Google-এর Gemini-তে যায়।\nখালি রেখে সেভ করলে কী মুছে যাবে।"
         })
-        val k = EditText(a).apply { hint = "Gemini API কী"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        val k = EditText(a).apply { hint = "API কী পেস্ট করুন (কোন AI তা নিজে চিনবে)"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
         l.addView(k)
         AlertDialog.Builder(a).setTitle("AI সহকারী (Gemini)").setView(l)
             .setPositiveButton("সংরক্ষণ") { _, _ ->
                 Store.prefs(a).edit().remove("ai_model").apply()
                 val key = k.text.toString().trim()
                 if (key.isEmpty()) { if (hasKey(a)) { Creds.remove(a, KEY); Toast.makeText(a, "কী মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show() } }
-                else { Creds.put(a, KEY, key); Toast.makeText(a, "সংরক্ষিত — এখন থেকে হাবের কথা AI বুঝবে", Toast.LENGTH_LONG).show() }
+                else {
+                    val who = detect(key)
+                    if (who == "Gemini") { Creds.put(a, KEY, key); Toast.makeText(a, "চিনেছি: Gemini — সংরক্ষিত, এজেন্ট তালিকায় যোগ হয়েছে", Toast.LENGTH_LONG).show(); onSaved() }
+                    else Toast.makeText(a, (if (who.isEmpty()) "কোন AI-র key চিনতে পারিনি" else "চিনেছি: $who") + " — কিন্তু এখন শুধু Gemini চালু, তাই সংরক্ষণ করা হয়নি", Toast.LENGTH_LONG).show()
+                }
             }
             .setNegativeButton("বন্ধ", null).show()
     }
