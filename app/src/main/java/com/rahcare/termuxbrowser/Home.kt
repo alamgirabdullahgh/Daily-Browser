@@ -159,58 +159,69 @@ draw();
             "<div class=warn><b>Termux সংযোগ বাকি</b><span>নিচের বোতামে চাপলে কমান্ড কপি হয়ে Termux খুলবে। সেখানে লম্বা চেপে Paste করে Enter দিন।</span>$setupBtn</div>"
         else
             "<div class=warn><b>সেটআপ দরকার</b><span>Termux (F-Droid) ইনস্টল করে মেনু › অ্যাপ › অনুমতি থেকে \"Run commands in Termux environment\" দিন, তারপর নিচের বোতাম চাপুন।</span>$setupBtn</div>"
+        // Chrome-এর "মোস্ট ভিজিটেড"-এর জায়গায়: বুকমার্ক, তারপর ওয়ার্কস্পেস (সর্বোচ্চ ৮টি)
+        val tileList = Bookmarks.all(c).map { Pair(it.first, esc(it.second)) } + sites.map { Pair(shortName(it.name), "termux://site/${it.id}") }
+        val defaults = listOf("YouTube" to "https://www.youtube.com/", "Google" to "https://www.google.com/", "Wikipedia" to "https://www.wikipedia.org/", "GitHub" to "https://github.com/",
+            "Facebook" to "https://www.facebook.com/", "Instagram" to "https://www.instagram.com/", "X" to "https://x.com/", "Amazon" to "https://www.amazon.com/")
+        val tileAll = tileList + defaults.filter { d -> tileList.none { it.second == d.second } }
+        val tilesHtml = tileAll.take(8).joinToString("") { t ->
+            "<a class=sc href=\"${t.second}\"><span class=ci>${mono(t.first)}</span><span class=lb>${esc(t.first.take(18))}</span></a>"
+        }
         return """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:#f5f6fa;--card:#fff;--tx:#0f172a;--mu:#64748b;--ln:#eceef5;--sh:0 1px 2px rgba(15,23,42,.04),0 6px 18px rgba(15,23,42,.06)}
-@media(prefers-color-scheme:dark){:root{--bg:#0b1020;--card:#151b2e;--tx:#e5e7eb;--mu:#94a3b8;--ln:#232b45;--sh:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25)}}
-*{box-sizing:border-box}
-body{font-family:system-ui,-apple-system,"Noto Sans Bengali",sans-serif;margin:0;padding:14px 14px 28px;background:var(--bg);color:var(--tx);-webkit-font-smoothing:antialiased}
-.hero{position:relative;overflow:hidden;border-radius:22px;padding:22px 20px 20px;color:#fff;background:linear-gradient(135deg,#312e81 0%,#4f46e5 55%,#7c3aed 100%);box-shadow:0 10px 30px rgba(79,70,229,.35)}
-.hero:after{content:"";position:absolute;right:-40px;top:-50px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.10)}
-.hero:before{content:"";position:absolute;right:30px;bottom:-60px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.07)}
-.hero h1{font-size:24px;font-weight:800;letter-spacing:-.3px;margin:0 0 4px;position:relative}
-.hero p{margin:0;font-size:13px;opacity:.82;position:relative}
-.stats{display:flex;gap:8px;margin-top:16px;position:relative;flex-wrap:wrap}
-.stat{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:7px 12px;font-size:12px;font-weight:600}
-.stat b{font-size:15px;margin-right:4px}
-h2{font-size:12px;font-weight:700;letter-spacing:.4px;color:var(--mu);margin:24px 4px 10px;display:flex;align-items:center;justify-content:space-between}
+:root{--bg:#FCFCFF;--card:#EEF3F8;--tx:#191C1E;--mu:#41484D;--ln:#DCE3E9;--pr:#00668B;--pc:#C4E7FF;--on:#001E2D;--btn:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#101417;--card:#1C2428;--tx:#E0E3E5;--mu:#C0C7CD;--ln:#40484C;--pr:#7BD0FF;--pc:#004C69;--on:#C4E7FF;--btn:#003549}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:Roboto,system-ui,-apple-system,"Noto Sans Bengali",sans-serif;margin:0;padding:0 16px 32px;background:var(--bg);color:var(--tx);-webkit-font-smoothing:antialiased}
+.logo{text-align:center;font-size:34px;line-height:70px;height:70px;font-weight:500;letter-spacing:-1.2px;margin:40px 0 40px;color:var(--pr)}
+.sb{display:flex;align-items:center;margin:0 4px;height:48px;border-radius:24px;background:var(--card);padding:0 20px;color:var(--mu);text-decoration:none;font-size:16px}
+.sg{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 0;margin:30px 0 0}
+.sc{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:var(--tx);min-width:0}
+.ci{width:48px;height:48px;border-radius:50%;background:var(--card);display:flex;align-items:center;justify-content:center;font-weight:500;font-size:20px;color:var(--pr)}
+.lb{font-size:13px;margin-top:8px;max-width:86px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mu)}
+.dh{display:flex;align-items:center;justify-content:space-between;margin:38px 0 8px;font-size:16px;color:var(--mu)}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 4px}
+.stat{background:var(--card);border-radius:100px;padding:6px 14px;font-size:12.5px;color:var(--mu)}.stat b{margin-right:4px;color:var(--tx);font-weight:500}
+h2{font-size:14px;font-weight:500;color:var(--mu);margin:26px 4px 10px;display:flex;align-items:center;justify-content:space-between}
 .m{color:var(--mu);font-size:13px}
-details.cat{margin:16px 0 0;background:var(--card);border:1px solid var(--ln);border-radius:16px;box-shadow:var(--sh);overflow:hidden}
-details.cat summary{list-style:none;cursor:pointer;-webkit-tap-highlight-color:transparent;padding:14px 16px;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px}
+details.cat{margin:12px 0 0;background:var(--card);border-radius:16px;overflow:hidden}
+details.cat summary{list-style:none;cursor:pointer;padding:14px 16px;font-size:15px;font-weight:500;display:flex;align-items:center;justify-content:space-between;gap:8px}
 details.cat summary::-webkit-details-marker{display:none}
 details.cat summary::after{content:'▸';color:var(--mu);font-size:13px;margin-left:auto;transition:transform .15s}
 details.cat[open] summary::after{transform:rotate(90deg)}
 details.cat summary .m{margin-left:auto;margin-right:4px}
 details.cat>.g,details.cat>h3,details.cat>h3+.g{padding-left:12px;padding-right:12px}
 details.cat>.g:last-child,details.cat>h3+.g:last-child{padding-bottom:12px}
-details.cat h3{font-size:11.5px;font-weight:700;color:var(--mu);margin:4px 12px 8px;letter-spacing:.3px}
+details.cat h3{font-size:12px;font-weight:500;color:var(--mu);margin:4px 12px 8px}
 details.cat h3 .m{margin-left:6px}
 .ib{padding:0 12px 12px}.ib .add{margin-top:8px}
 .g{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:10px}@media(min-width:560px){.g{grid-template-columns:repeat(3,1fr)}}
-.card{position:relative;background:var(--card);border:1px solid var(--ln);border-radius:16px;box-shadow:var(--sh);overflow:hidden}
+.card{position:relative;background:var(--bg);border-radius:16px;overflow:hidden}
 .run{display:flex;align-items:center;gap:10px;min-height:62px;padding:11px 28px 11px 11px;color:var(--tx);text-decoration:none}
-.mo{flex:none;width:36px;height:36px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#6366f1,#8b5cf6)}
-.mo.w{background:linear-gradient(135deg,#0ea5e9,#6366f1)}.mo.b{background:linear-gradient(135deg,#f59e0b,#f97316)}
-.nm{font-size:13.5px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.mo{flex:none;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:500;font-size:16px;color:var(--on);background:var(--pc)}
+.nm{font-size:14px;font-weight:500;line-height:1.3;overflow-wrap:anywhere}
 .ed{position:absolute;top:2px;right:2px;padding:6px 9px;color:var(--mu);text-decoration:none;font-size:12px;opacity:.7}
-.rsv{position:relative;background:var(--card);border:1px solid var(--ln);border-radius:16px;box-shadow:var(--sh);margin-top:16px}.rsv .run{min-height:48px;padding-top:6px;padding-bottom:6px}.rsv .nm{flex:none}.rsv .m{margin-left:auto;font-size:11.5px}
-.add{display:flex;align-items:center;justify-content:center;gap:6px;padding:13px;background:var(--card);color:#4f46e5;border:1.5px dashed #a5b4fc;border-radius:14px;text-decoration:none;font-size:13.5px;font-weight:700}
-.warn{background:#fffbeb;color:#78350f;border:1px solid #fde68a;border-radius:16px;padding:14px;margin:14px 0 0;font-size:13px;line-height:1.5}
-.warn b{display:block;font-size:14px;margin-bottom:3px}.warn span{display:block;margin-bottom:10px}
-.warn .add{background:#4f46e5;color:#fff;border:0}
-.job{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--ln);box-shadow:var(--sh);border-radius:14px;padding:11px 13px;margin-bottom:9px}
-.job b{font-size:13.5px}.job .m{display:block;margin-top:3px;font-size:12px}
-.mb{height:5px;background:var(--ln);border-radius:3px;overflow:hidden;margin:8px 0 2px}.mb i{display:block;height:100%;background:#4f46e5;border-radius:3px}.mb i.ind{width:30%;animation:mv 1.1s ease-in-out infinite}.mb i.okb{width:100%;background:#16a34a}.mb i.fb{width:100%;background:#dc2626}.mb i.sb{width:100%;background:#9ca3af}
-.jw{position:relative}.job.r{padding-right:92px}.kl{position:absolute;right:10px;top:10px;font-size:12px;font-weight:700;color:#991b1b;background:#fee2e2;border-radius:9px;padding:5px 10px;text-decoration:none}
-.clr{font-size:12px;font-weight:700;color:#dc2626;text-decoration:none;letter-spacing:0}
+.rsv{position:relative;background:var(--card);border-radius:16px;margin-top:16px}.rsv .run{min-height:48px;padding-top:6px;padding-bottom:6px}.rsv .nm{flex:none}.rsv .m{margin-left:auto;font-size:11.5px}
+.add{display:flex;align-items:center;justify-content:center;gap:6px;padding:13px;background:var(--bg);color:var(--pr);border:1px solid var(--ln);border-radius:100px;text-decoration:none;font-size:14px;font-weight:500;margin-top:12px}
+.warn{background:var(--card);color:var(--tx);border-radius:16px;padding:16px;margin:20px 0 0;font-size:14px;line-height:1.5}
+.warn b{display:block;font-size:15px;font-weight:500;margin-bottom:4px}.warn span{display:block;margin-bottom:12px;color:var(--mu)}
+.warn .add{background:var(--pr);color:var(--btn);border:0;margin-top:0}
+.job{display:block;text-decoration:none;color:inherit;background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:9px}
+.job b{font-size:14px;font-weight:500}.job .m{display:block;margin-top:3px;font-size:12px}
+.mb{height:4px;background:var(--ln);border-radius:2px;overflow:hidden;margin:8px 0 2px}.mb i{display:block;height:100%;background:var(--pr);border-radius:2px}.mb i.ind{width:30%;animation:mv 1.1s ease-in-out infinite}.mb i.okb{width:100%;background:#16a34a}.mb i.fb{width:100%;background:#dc2626}.mb i.sb{width:100%;background:#9ca3af}
+.jw{position:relative}.job.r{padding-right:92px}.kl{position:absolute;right:10px;top:10px;font-size:12px;font-weight:500;color:#991b1b;background:#fee2e2;border-radius:100px;padding:5px 12px;text-decoration:none}
+.clr{font-size:12px;font-weight:500;color:#dc2626;text-decoration:none}
 @keyframes mv{0%{margin-left:-30%}100%{margin-left:100%}}
 .ll{color:var(--mu);font:11.5px ui-monospace,monospace;margin-top:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
-.empty{background:var(--card);border:1px dashed var(--ln);border-radius:14px;padding:14px;color:var(--mu);font-size:13px;margin-bottom:10px;line-height:1.5}
+.empty{background:var(--card);border-radius:16px;padding:14px;color:var(--mu);font-size:13px;margin-bottom:10px;line-height:1.5}
 </style></head><body>
-<div class=hero><h1>Daily Browser</h1><p>আপনার কাজের জন্য তৈরি ব্রাউজার</p>
-<div class=stats><div class=stat><b>${sites.size}</b>ওয়ার্কস্পেস</div><div class=stat><b>${cmds.size}</b>কমান্ড</div><div class=stat><b>${Jobs.list.count { it.status == "running" }}</b>চলছে</div></div></div>
+<div class=logo>Daily Browser</div>
+<a class=sb href='termux://search'>Search or type web address</a>
+<div class=sg>$tilesHtml</div>
+<div class=dh><span>আপনার কাজ</span></div>
+<div class=stats><div class=stat><b>${sites.size}</b>ওয়ার্কস্পেস</div><div class=stat><b>${cmds.size}</b>কমান্ড</div><div class=stat><b>${Jobs.list.count { it.status == "running" }}</b>চলছে</div></div>
 $warn
-$rsvRow$bmSection$siteSection<a class=add href='termux://siteedit/new'>＋ নতুন ওয়ার্কস্পেস</a>
+$rsvRow$siteSection<a class=add href='termux://siteedit/new'>＋ নতুন ওয়ার্কস্পেস</a>
 <details class=cat id=tcmd><summary>Termux Command<span class=m>${cmds.size}</span></summary><div class=g>$cards</div><div class=ib><a class=add href='termux://edit/new'>＋ নতুন কমান্ড</a><a class=add href='termux://chain/x'>▶ কয়েকটা কমান্ড ক্রমানুসারে চালান</a></div></details>
 <h2>কাজ <a class=clr href='termux://clear/all'>শেষ হওয়াগুলো মুছুন</a></h2><div id=jobs>${jobsHtml()}</div>
 </body></html>"""

@@ -35,7 +35,7 @@ import org.json.JSONObject
 
 class Tab(val web: WebView) {
     val aid: String = AgentBrowser.nextId()   // Browser MCP-র ট্যাব আইডি (tab_N)
-    var title = "নতুন ট্যাব"
+    var title = Cs.newTab
     var url = ""
     var jobKey: String? = null // কমান্ডের নিজস্ব ট্যাব হলে কাজের চাবি
     var site: String? = null   // ওয়ার্কস্পেস হলে তার আইডি (আলাদা লগইন-প্রোফাইলে চলে)
@@ -89,6 +89,10 @@ class MainActivity : Activity() {
     private lateinit var addrActions: LinearLayout
     private fun curPageUrl(): String? = cur?.takeIf { !it.isHome && it.url != "about:blank" && it.jobKey == null }?.url
     private lateinit var deskBtn: TextView
+    private lateinit var siteIcon: ChromeUi.PathIcon
+    private lateinit var pillBox: View
+    private lateinit var topBar: View
+    private lateinit var swBar: View
     private lateinit var countBox: TextView
     private lateinit var runBox: TextView
     private var refreshQueued = false
@@ -181,7 +185,7 @@ class MainActivity : Activity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         AgentBus.catOverride = { id -> Store.prefs(this).getString("agcat_$id", "") }
-        window.statusBarColor = Color.WHITE
+        window.statusBarColor = ChromeUi.SURFACE
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         desktop = Store.prefs(this).getBoolean("desktop", false)
         autoSwitch = Store.prefs(this).getBoolean("autoswitch", true)
@@ -189,34 +193,45 @@ class MainActivity : Activity() {
         Sites.ensureReserve(this)            // রিজার্ভ ওয়ার্কস্পেস (তালিকার উপরে, অটো সুইচের বাইরে)
         RemoteRules.load(this); RemoteRules.refresh(this, true)   // রিপোর অটো-ক্লিক নিয়ম
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ChromeUi.SURFACE) }
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(4)); setBackgroundColor(Color.WHITE)
+            setPadding(0, 0, dp(6), 0); setBackgroundColor(ChromeUi.SURFACE)
         }
         fun icon(t: String, size: Float = 22f, click: () -> Unit) = TextView(this).apply {
             text = t; textSize = size; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#374151"))
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(44)); setOnClickListener { click() }
         }
-        bar.addView(icon("⌂", 26f) { openHome() })
+        // ---- Chrome-এর টুলবার: হোম | ঠিকানা-পিল | (চলমান কাজ) | ট্যাব-সংখ্যা | ⋮ ----
+        fun cBtn(path: String, w: Int = 48, click: () -> Unit): View = FrameLayout(this).apply {
+            addView(ChromeUi.PathIcon(this@MainActivity, path, ChromeUi.ON_VAR), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            layoutParams = LinearLayout.LayoutParams(dp(w), dp(56)); setOnClickListener { click() }
+        }
+        bar.addView(cBtn(ChromeUi.HOME) { openHome() })
+        siteIcon = ChromeUi.PathIcon(this, ChromeUi.TUNE, ChromeUi.ON_VAR, 20)
         address = EditText(this).apply {
-            setSingleLine(); textSize = 14f; hint = "Search"; background = bg(Color.parseColor("#F1F3F4"), 22)
-            setPadding(dp(16), 0, dp(16), 0); imeOptions = EditorInfo.IME_ACTION_GO
+            setSingleLine(); textSize = 16f; hint = "Search or type web address"; background = null
+            setTextColor(ChromeUi.ON_SURFACE); setHintTextColor(Color.parseColor("#6F7881"))
+            setPadding(dp(10), 0, dp(14), 0); imeOptions = EditorInfo.IME_ACTION_GO
             inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI or android.text.InputType.TYPE_CLASS_TEXT
             setOnEditorActionListener { _, a, e ->
                 if (a == EditorInfo.IME_ACTION_GO || (e != null && e.keyCode == KeyEvent.KEYCODE_ENTER)) { go(text.toString()); true } else false
             }
             setOnFocusChangeListener { v, f ->
-                if (f) (v as EditText).post { v.selectAll() }
+                if (f) (v as EditText).post { v.selectAll() } else handler.post { updateBar() }
                 addrActions.visibility = if (f && !curPageUrl().isNullOrEmpty()) View.VISIBLE else View.GONE
             }
             setOnClickListener { if (!curPageUrl().isNullOrEmpty()) addrActions.visibility = View.VISIBLE }
         }
-        bar.addView(address, LinearLayout.LayoutParams(0, dp(40), 1f))
-        deskBtn = icon("🖥", 20f) { toggleDeskCur() }
-        bar.addView(deskBtn)
-        bar.addView(icon("↻", 24f) { reloadCur() })
-        bar.addView(icon("＋", 24f) { newTab(null); openHome() })
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            background = bg(ChromeUi.CONTAINER, 22); setPadding(dp(14), 0, 0, 0)
+        }
+        pillBox = pill
+        pill.addView(siteIcon, LinearLayout.LayoutParams(dp(20), dp(20)))
+        pill.addView(address, LinearLayout.LayoutParams(0, -1, 1f))
+        bar.addView(pill, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(0, 0, dp(4), 0) })
+        deskBtn = TextView(this)   // দৃশ্যমান নয়: ডেস্কটপ সাইট এখন মেনুর চেকবক্স (Chrome-এর মতো)
         runBox = TextView(this).apply {
             textSize = 12f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(Color.WHITE)
             background = bg(Color.parseColor("#F59E0B"), 13); visibility = View.GONE
@@ -226,17 +241,36 @@ class MainActivity : Activity() {
         }
         bar.addView(runBox)
         countBox = TextView(this).apply {
-            textSize = 12f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#374151"))
-            background = bg(Color.WHITE, 6, Color.parseColor("#374151"))
-            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { setMargins(dp(8), 0, dp(8), 0) }
+            textSize = 12f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(ChromeUi.ON_VAR)
+            includeFontPadding = false
+            background = bg(Color.TRANSPARENT, 4, ChromeUi.ON_VAR)
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { setMargins(dp(6), 0, dp(6), 0) }
             setOnClickListener { val m = this@MainActivity; if (m.overlay?.parent != null) m.hideSwitcher() else { m.overlay = null; m.showSwitcher() } }
         }
         bar.addView(countBox)
-        val dots = icon("⋮", 24f) {}
+        val dots = cBtn(ChromeUi.MORE, 44) {}
         dots.setOnClickListener { menu(dots) }
         bar.addView(dots)
-        bar.elevation = dp(3).toFloat()
+        bar.elevation = 0f
+        topBar = bar
         root.addView(bar)
+        // ট্যাব-গ্রিডের Chrome-ধাঁচের বার: "+ নতুন ট্যাব" বাঁয়ে, ⋮ ডানে (গ্রিড খুললে মূল বারের জায়গায় আসে)
+        val sw = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(ChromeUi.SURFACE)
+            setPadding(dp(16), 0, dp(4), 0); visibility = View.GONE
+        }
+        val ntBtn = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setOnClickListener { newTab(null); openHome() }
+        }
+        ntBtn.addView(ChromeUi.PathIcon(this, ChromeUi.ADD, ChromeUi.ON_SURFACE), LinearLayout.LayoutParams(dp(24), dp(24)))
+        ntBtn.addView(TextView(this).apply { text = Cs.newTab; textSize = 17f; setTextColor(ChromeUi.ON_SURFACE) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16) })
+        sw.addView(ntBtn, LinearLayout.LayoutParams(0, dp(56), 1f))
+        val swDots = cBtn(ChromeUi.MORE, 44) {}
+        swDots.setOnClickListener { switcherMenu(swDots) }
+        sw.addView(swDots)
+        swBar = sw
+        root.addView(sw, LinearLayout.LayoutParams(-1, dp(56)))
         addrActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setBackgroundColor(Color.WHITE); setPadding(dp(8), dp(4), dp(8), dp(6)); visibility = View.GONE
@@ -873,6 +907,7 @@ class MainActivity : Activity() {
 
     private fun closeTab(t: Tab) {
         val i = tabs.indexOf(t); if (i < 0) return
+        if (t.url.startsWith("http") && !t.incognito) { closedTabs.removeAll { it.second == t.url }; closedTabs.add(0, t.title to t.url); while (closedTabs.size > 10) closedTabs.removeAt(closedTabs.size - 1) }
         tabs.remove(t); t.web.destroy()
         t.profileName?.let { pn -> if (tabs.none { o -> o.profileName == pn }) try { ProfileStore.getInstance().deleteProfile(pn) } catch (_: Exception) {} }
         if (tabs.isEmpty()) { newTab(null); openHome(); return }
@@ -891,7 +926,10 @@ class MainActivity : Activity() {
         refreshUpdBtn()
         val t = cur ?: return
         if (!address.hasFocus()) address.setText(if (t.isHome || t.url == "about:blank") "" else if (t.jobKey != null) "⚙ " + t.title else t.url)
-        address.hint = "Search"
+        address.hint = "Search or type web address"
+        siteIcon.visibility = if (t.isHome || t.url == "about:blank") View.GONE else View.VISIBLE
+        siteIcon.setPath(if (t.url.startsWith("https")) ChromeUi.LOCK else if (t.url.startsWith("http")) ChromeUi.WARN else ChromeUi.TUNE)
+        if (!address.hasFocus()) pillBox.visibility = if (t.isHome) View.INVISIBLE else View.VISIBLE   // Chrome-এর NTP-তে ওপরে ঠিকানা-বার নেই
         refreshDeskBtn()
     }
 
@@ -1251,6 +1289,7 @@ class MainActivity : Activity() {
         val kind = u.host ?: ""
         val id = segs.lastOrNull() ?: ""
         when (kind) {
+            "search" -> { pillBox.visibility = View.VISIBLE; address.requestFocus(); (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(address, 1) }
             "setup" -> setupTermux()
             "run" -> runById(id)
             "chain" -> chooseChain()
@@ -1502,25 +1541,75 @@ class MainActivity : Activity() {
     }
 
     // বুকমার্ক ও ইতিহাস
+    private var chromePage: ChromePage? = null
+    private fun hideChromePage() { chromePage?.let { (it.root.parent as? ViewGroup)?.removeView(it.root) }; chromePage = null; chromeSettings?.let { (it.root.parent as? ViewGroup)?.removeView(it.root) }; chromeSettings = null }
+    private fun showChromePage(p: ChromePage) {
+        hideChromePage(); chromePage = p
+        findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
+    }
+
+
+    private fun showDownloads() {
+        val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+        val mimes = HashMap<String, String>()
+        fun loadAll(): List<ChromePage.Item> {
+            val out = ArrayList<ChromePage.Item>()
+            try {
+                dm.query(DownloadManager.Query().setFilterByStatus(DownloadManager.STATUS_SUCCESSFUL)).use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_ID))
+                        val t = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)).orEmpty()
+                        val ms = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP))
+                        val sz = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        mimes["dl:$id"] = c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE)).orEmpty()
+                        out.add(ChromePage.Item(t, "dl:$id", ms, android.text.format.Formatter.formatShortFileSize(this, sz)))
+                    }
+                }
+            } catch (_: Exception) {}
+            return out.sortedByDescending { it.whenMs }
+        }
+        showChromePage(ChromePage(this, Cs.downloads, Cs.downloadsEmpty, null,
+            load = { loadAll() },
+            onOpen = { u ->
+                try {
+                    val id = u.removePrefix("dl:").toLong()
+                    val uri = dm.getUriForDownloadedFile(id)
+                    startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimes[u]?.ifBlank { null } ?: "*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) { try { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
+            },
+            onRemove = { i -> try { dm.remove(i.url.removePrefix("dl:").toLong()) } catch (_: Exception) {} },
+            onClear = null, onClose = { hideChromePage() }))
+    }
+
+    private fun showSettingsPage() {
+        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
+        val rows = listOf(
+            ChromeSettings.Row(ChromeUi.SHIELD, Cs.privacy, Cs.clearBrowsingData) { hideChromePage(); showHistory() },
+            ChromeSettings.Row(ChromeUi.TUNE, Cs.accessibility, "Text scaling") { pickTextSize() },
+            ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, "Permissions, notifications") { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
+            ChromeSettings.Row(ChromeUi.DOWNLOAD_DONE, Cs.downloads, null) { hideChromePage(); showDownloads() },
+            ChromeSettings.Row(ChromeUi.INFO, Cs.aboutApp, ver) { Toast.makeText(this, "Daily Browser $ver", Toast.LENGTH_SHORT).show() })
+        hideChromePage()
+        val p = ChromeSettings(this, rows) { hideChromePage() }
+        chromeSettings = p
+        findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
+    }
+    private var chromeSettings: ChromeSettings? = null
+
     private fun showBookmarks() {
-        val l = Bookmarks.all(this)
-        if (l.isEmpty()) { Toast.makeText(this, "এখনো কোনো বুকমার্ক নেই — ⋮ › ☆ চেপে যোগ করুন", Toast.LENGTH_LONG).show(); return }
-        AlertDialog.Builder(this).setTitle("বুকমার্ক")
-            .setItems(l.map { it.first.take(40) + "\n" + it.second.take(60) }.toTypedArray()) { _, i -> openUrl(l[i].second) }
-            .setNeutralButton("মুছুন…") { _, _ ->
-                AlertDialog.Builder(this).setTitle("কোনটা মুছবেন?")
-                    .setItems(l.map { it.first.take(50) }.toTypedArray()) { _, i -> Bookmarks.remove(this, l[i].second); refreshHomes(); Toast.makeText(this, "মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show() }
-                    .setNegativeButton("বাতিল", null).show()
-            }.setNegativeButton("বন্ধ", null).show()
+        showChromePage(ChromePage(this, Cs.bookmarks, Cs.bookmarksEmpty, null,
+            load = { Bookmarks.all(this).map { ChromePage.Item(it.first, it.second) } },
+            onOpen = { u -> hideChromePage(); openUrl(u) },
+            onRemove = { i -> Bookmarks.remove(this, i.url); refreshHomes() },
+            onClear = null, onClose = { hideChromePage() }))
     }
 
     private fun showHistory() {
-        val l = History.all(this).take(150)
-        if (l.isEmpty()) { Toast.makeText(this, "ইতিহাস খালি", Toast.LENGTH_SHORT).show(); return }
-        AlertDialog.Builder(this).setTitle("ইতিহাস")
-            .setItems(l.map { it.first.take(40) + "\n" + it.second.take(60) }.toTypedArray()) { _, i -> openUrl(l[i].second) }
-            .setNeutralButton("সব মুছুন") { _, _ -> History.clear(this); Toast.makeText(this, "ইতিহাস মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show() }
-            .setNegativeButton("বন্ধ", null).show()
+        showChromePage(ChromePage(this, Cs.history, Cs.historyEmpty, Cs.clearBrowsingData,
+            load = { History.all(this).take(300).map { ChromePage.Item(it.first, it.second, it.third) } },
+            onOpen = { u -> hideChromePage(); openUrl(u) },
+            onRemove = { i -> History.remove(this, i.url) },
+            onClear = { History.clear(this) }, onClose = { hideChromePage() }))
     }
 
     private fun printCur() {
@@ -2658,7 +2747,25 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
     private fun refreshHomes() { tabs.filter { it.isHome }.forEach { loadHome(it) }; pushAgents() }
 
     // ---------- ট্যাব তালিকা ----------
-    private fun hideSwitcher() { overlay?.let { content.removeView(it) }; overlay = null; refreshUpdBtn() }
+    private fun hideSwitcher() {
+        overlay?.let { content.removeView(it) }; overlay = null
+        if (::topBar.isInitialized) { topBar.visibility = View.VISIBLE; swBar.visibility = View.GONE }
+        refreshUpdBtn()
+    }
+
+    private fun switcherMenu(anchor: View) {
+        val es = listOf<ChromeUi.E>(
+            ChromeUi.E.Row(1, Cs.newTab, ChromeUi.ADD_BOX), ChromeUi.E.Row(27, Cs.newIncognito, ChromeUi.INCOGNITO),
+            ChromeUi.E.Sep, ChromeUi.E.Row(902, Cs.closeAllTabs, ChromeUi.CLOSE), ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
+        ChromeUi.showMenu(this, anchor, emptyList(), es) { id ->
+            when (id) {
+                1 -> { newTab(null); openHome() }
+                27 -> newIncognito()
+                902 -> tabs.toList().forEach { closeTab(it) }
+                6 -> showSettingsPage()
+            }
+        }
+    }
 
     /** ট্যাব কার্ডে লং-প্রেস করে টেনে জায়গা বদল: ছাড়লে যে কার্ডের ওপর ছাড়া হয় তার জায়গায় বসে; সবার নিচে ফাঁকা জায়গায় ছাড়লে শেষে যায় */
     private fun attachTabDrag(card: View, row: View, t: Tab, sv: ScrollView, all: List<Pair<View, Tab>>) {
@@ -2717,44 +2824,54 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
         val keep = (overlay as? ScrollView)?.scrollY ?: 0
         lastOverlay = System.currentTimeMillis()
         overlay?.let { content.removeView(it) }
-        val sv = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#F3F4F6")); isClickable = true; clipChildren = false; clipToPadding = false }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(14), dp(14), dp(24)); clipChildren = false }
+        topBar.visibility = View.GONE; swBar.visibility = View.VISIBLE
+        val sv = ScrollView(this).apply { setBackgroundColor(ChromeUi.SURFACE); isClickable = true; clipChildren = false; clipToPadding = false }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(24)); clipChildren = false }
         val dragCards = mutableListOf<Pair<View, Tab>>()
         sv.addView(col)
         fun head(t: String) = TextView(this).apply {
-            text = t; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#374151")); setPadding(dp(2), dp(10), 0, dp(8))
+            text = t; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ChromeUi.ON_VAR); setPadding(dp(2), dp(10), 0, dp(8))
         }
-        col.addView(head("খোলা ট্যাব (${tabs.size})"))
+        fun round(v: View, r: Int) { v.clipToOutline = true; v.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(vw: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, vw.width, vw.height, dp(r).toFloat()) } } }
         if (keep == 0 && overlay == null) cur?.let { snap(it) }
         for (r in tabs.chunked(2)) {
-            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }; clipChildren = false }
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }; clipChildren = false }
             for (k in 0..1) {
                 val t = r.getOrNull(k)
                 if (t == null) { line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
+                val sel = t === cur
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = bg(if (t === cur) Color.parseColor("#BFDBFE") else Color.WHITE, 14, if (t === cur) Color.parseColor("#2563EB") else Color.parseColor("#E5E7EB"))
-                    setPadding(dp(6), dp(4), dp(6), dp(6)); setOnClickListener { select(t) }
+                    background = bg(if (sel) ChromeUi.PRIMARY else ChromeUi.CONTAINER, 16)
+                    setPadding(dp(4), 0, dp(4), dp(4)); setOnClickListener { select(t) }
                 }
-                val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-                head.addView(TextView(this).apply { text = t.title; textSize = 13f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(Color.parseColor("#111827")); setPadding(dp(4), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
-                head.addView(TextView(this).apply { text = "✕"; textSize = 17f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#374151"))
-                    setOnClickListener { closeTab(t) } }, LinearLayout.LayoutParams(dp(40), dp(36)))
-                card.addView(head)
+                val fg = if (sel) Color.WHITE else ChromeUi.ON_SURFACE
+                val hd = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, 0, 0) }
+                hd.addView(TextView(this).apply {
+                    text = ((if (t.isHome) Cs.newTab else t.title).firstOrNull { it.isLetterOrDigit() } ?: '•').toString(); textSize = 11f; gravity = Gravity.CENTER
+                    typeface = Typeface.DEFAULT_BOLD; setTextColor(if (sel) ChromeUi.PRIMARY else Color.WHITE)
+                    background = bg(if (sel) Color.WHITE else ChromeUi.ON_VAR, 10)
+                }, LinearLayout.LayoutParams(dp(20), dp(20)))
+                hd.addView(TextView(this).apply { text = if (t.isHome) Cs.newTab else t.title; textSize = 16f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(fg); setPadding(dp(8), 0, dp(4), 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+                hd.addView(FrameLayout(this).apply {
+                    addView(ChromeUi.PathIcon(this@MainActivity, ChromeUi.CLOSE, fg, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                    setOnClickListener { closeTab(t) }
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                card.addView(hd, LinearLayout.LayoutParams(-1, dp(40)))
                 val st = t.jobKey?.let { jk -> Jobs.find(jk)?.let { j -> if (j.status == "running") "চলছে…" else if (j.status == "ok") "সম্পন্ন ✓" else if (j.status == "stopped") "বন্ধ ■" else "ব্যর্থ ✗" } }
                 val th = t.thumb
                 if (th != null && st == null) {
-                    card.addView(ImageView(this).apply { setImageBitmap(th); scaleType = ImageView.ScaleType.CENTER_CROP }, LinearLayout.LayoutParams(-1, dp(150)))
+                    card.addView(ImageView(this).apply { setImageBitmap(th); scaleType = ImageView.ScaleType.CENTER_CROP; round(this, 12) }, LinearLayout.LayoutParams(-1, dp(200)))
                 } else {
-                    card.addView(TextView(this).apply { text = st ?: (if (t.isHome) "Termux হোম" else t.url); textSize = 13f; gravity = Gravity.CENTER
-                        setTextColor(Color.parseColor("#6B7280")); background = bg(Color.parseColor("#F3F4F6"), 10) }, LinearLayout.LayoutParams(-1, dp(150)))
+                    card.addView(TextView(this).apply { text = st ?: (if (t.isHome) Cs.newTab else t.url); textSize = 13f; gravity = Gravity.CENTER
+                        setTextColor(ChromeUi.ON_VAR); background = bg(ChromeUi.SURFACE, 12) }, LinearLayout.LayoutParams(-1, dp(200)))
                 }
                 dragCards.add(card to t); attachTabDrag(card, line, t, sv, dragCards)
-                line.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply { if (k == 0) rightMargin = dp(5) else leftMargin = dp(5) })
+                line.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply { if (k == 0) rightMargin = dp(8) else leftMargin = dp(8) })
             }
             col.addView(line)
         }
-        col.addView(Button(this).apply { text = "＋ নতুন ট্যাব"; isAllCaps = false; setOnClickListener { newTab(null); openHome() } })
         col.addView(head("Termux-এ ব্যাকগ্রাউন্ডে কাজ (${Jobs.running()} চলছে)"))
         if (Jobs.list.any { it.status != "running" }) col.addView(Button(this).apply { text = "🗑 শেষ হওয়া কাজ মুছুন"; isAllCaps = false; setOnClickListener { clearFinishedJobs() } })
         if (Jobs.list.isEmpty()) col.addView(TextView(this).apply { text = "এখনো কোনো কমান্ড চালানো হয়নি"; setTextColor(Color.parseColor("#6B7280")); textSize = 13f })
@@ -2762,7 +2879,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
             val c = when (j.status) { "running" -> "#F59E0B"; "ok" -> "#16A34A"; "stopped" -> "#6B7280"; else -> "#DC2626" }
             val st = when (j.status) { "running" -> "চলছে…"; "ok" -> "সম্পন্ন"; "stopped" -> "বন্ধ করা হয়েছে"; else -> "ব্যর্থ" }
             col.addView(TextView(this).apply {
-                text = "●  ${j.title} — $st · ${j.elapsed()} সেকেন্ড"; textSize = 14f; setTextColor(Color.parseColor(c)); background = bg(Color.WHITE, 12)
+                text = "●  ${j.title} — $st · ${j.elapsed()} সেকেন্ড"; textSize = 14f; setTextColor(Color.parseColor(c)); background = bg(ChromeUi.CONTAINER, 12)
                 setPadding(dp(14), dp(12), dp(14), dp(12)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
                 setOnClickListener { openJobTab(j) }
             })
@@ -3021,6 +3138,9 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         m.menu.add(0, 22, 2, "🕘 ইতিহাস")
         m.menu.add(0, 27, 2, "🕶 নতুন ইনকগনিটো ট্যাব")
         m.menu.add(0, 30, 2, "⬇ ডাউনলোড তালিকা")
+        m.menu.add(0, 1, 0, "নতুন ট্যাব"); m.menu.add(0, 2, 0, "রিলোড"); m.menu.add(0, 20, 0, "বুকমার্ক"); m.menu.add(0, 21, 0, "বুকমার্ক তালিকা")
+        m.menu.add(0, 23, 0, "পাতায় খুঁজুন"); m.menu.add(0, 24, 0, "শেয়ার"); m.menu.add(0, 26, 0, "পাতা সেভ (PDF)"); m.menu.add(0, 73, 0, "সাইটের তথ্য")
+        if (cur?.web?.canGoForward() == true && m.items.none { it.itemId == 12 }) m.menu.add(0, 12, 1, "এগিয়ে যান")
         m.setOnMenuItemClickListener {
             when (it.itemId) {
                 50 -> openAgentHub()
@@ -3045,7 +3165,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                 26 -> printCur()
                 27 -> newIncognito()
                 29 -> pickTextSize()
-                30 -> try { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+                30 -> showDownloads()
                 8 -> startUpdate()
                 9 -> cur?.let { t -> pickHandoff(t) }
                 46 -> AlertDialog.Builder(this).setTitle("শেষ চ্যাট-কপির রিপোর্ট").setMessage(Store.prefs(this).getString("handoff_diag", null) ?: "এখনো কোনো হ্যান্ডঅফ হয়নি").setPositiveButton("ঠিক আছে", null).show()
@@ -3072,6 +3192,8 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                     tabs.forEach { t -> t.desk = desktop; applyDesktop(t) }; cur?.let { t -> if (!t.isHome) t.web.reload() }; refreshDeskBtn() }
                 70 -> toggleDeskCur()
                 71 -> deskDiag()
+                73 -> cur?.let { t -> AlertDialog.Builder(this).setTitle(Uri.parse(t.url).host ?: "পেজ")
+                    .setMessage(t.url + "\n\n" + (if (t.url.startsWith("https")) "সংযোগ নিরাপদ (HTTPS)" else "সংযোগ নিরাপদ নয়")).setPositiveButton("ঠিক আছে", null).show() }
                 72 -> cur?.let { t -> if (!t.isHome) PageDump.run(this, t.web) else Toast.makeText(this, "আগে কোনো পাতা খুলুন", Toast.LENGTH_SHORT).show() }
                 60 -> { val n = (Store.prefs(this).getInt("gmode", 0) + 1) % 3; Store.prefs(this).edit().putInt("gmode", n).apply()
                     tabs.forEach { t -> applyDesktop(t) }
@@ -3083,7 +3205,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                 82 -> if (Macro.isRecording()) Macro.stopRecording(this, cur?.web) else Macro.startRecording(this, cur?.web)
                 4 -> manage()
                 5 -> status()
-                6 -> startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                6 -> showSettingsPage()
                 7 -> { WebStorage.getInstance().deleteAllData(); CookieManager.getInstance().removeAllCookies(null)
                     tabs.forEach { t -> t.web.clearCache(true); t.web.clearHistory() }; Toast.makeText(this, "মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show() }
             }
@@ -3117,98 +3239,91 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         }
     }
 
+    private val closedTabs = ArrayList<Pair<String, String>>()
+
+    private fun openTabNow(t: Tab) { select(t) }
+
+    private fun showRecentTabs() {
+        if (closedTabs.isEmpty()) { Toast.makeText(this, Cs.recentTabs, Toast.LENGTH_SHORT).show(); return }
+        val items = closedTabs.map { it.first.ifBlank { it.second } }.toTypedArray()
+        AlertDialog.Builder(this).setTitle(Cs.recentTabs).setItems(items) { _, i -> openTabNow(newTab(closedTabs[i].second)) }.show()
+    }
+
+    private fun translatePage() {
+        val u = cur?.url ?: return
+        val tl = java.util.Locale.getDefault().language.ifBlank { "en" }
+        cur?.web?.loadUrl("https://translate.google.com/translate?sl=auto&tl=$tl&u=" + Uri.encode(u))
+    }
+
+    private fun addToHomeScreen() {
+        val t = cur ?: return
+        if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(this)) return
+        val label = t.title.ifBlank { Uri.parse(t.url).host ?: "Web" }.take(24)
+        val bmp = android.graphics.Bitmap.createBitmap(192, 192, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(ChromeUi.PRIMARY)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; textSize = 110f; textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        c.drawText(label.first().uppercase(), 96f, 134f, p)
+        val intent = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(t.url))
+        val info = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "web_" + t.url.hashCode())
+            .setShortLabel(label).setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(bmp)).setIntent(intent).build()
+        androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(this, info, null)
+    }
+
     /** ডান পাশ থেকে খোলা সাইডবার মেনু */
     private fun showMenuSheet(m: SheetMenu, anchor: View) {
-        val d = android.app.Dialog(this)
-        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-        val groups = listOf(
+        fun has(id: Int) = m.items.any { it.itemId == id }
+        val ct = cur
+        val onPage = urlOk(ct)
+        val bm = onPage && ct != null && Bookmarks.has(this, ct.url)
+        val btns = listOf(
+            ChromeUi.Btn(12, ChromeUi.FORWARD, ct?.web?.canGoForward() == true),
+            ChromeUi.Btn(20, if (bm) ChromeUi.STAR else ChromeUi.STAR_BORDER, onPage),
+            ChromeUi.Btn(26, ChromeUi.DOWNLOAD, onPage),
+            ChromeUi.Btn(73, ChromeUi.INFO, onPage),
+            ChromeUi.Btn(2, ChromeUi.REFRESH, ct != null))
+        val es = mutableListOf<ChromeUi.E>()
+        if (has(8)) es.add(ChromeUi.E.Row(8, Cs.updateApp, ChromeUi.DOWNLOAD, null, null, true))
+        es.add(ChromeUi.E.Row(1, Cs.newTab, ChromeUi.ADD_BOX))
+        es.add(ChromeUi.E.Row(27, Cs.newIncognito, ChromeUi.INCOGNITO))
+        es.add(ChromeUi.E.Sep)
+        es.add(ChromeUi.E.Row(22, Cs.history, ChromeUi.HISTORY))
+        es.add(ChromeUi.E.Row(30, Cs.downloads, ChromeUi.DOWNLOAD_DONE))
+        es.add(ChromeUi.E.Row(21, Cs.bookmarks, ChromeUi.STAR))
+        es.add(ChromeUi.E.Row(31, Cs.recentTabs, ChromeUi.RECENT))
+        es.add(ChromeUi.E.Sep)
+        if (onPage) es.add(ChromeUi.E.Row(24, Cs.share, ChromeUi.SHARE))
+        if (onPage) es.add(ChromeUi.E.Row(23, Cs.findInPage, ChromeUi.FIND))
+        if (onPage) es.add(ChromeUi.E.Row(32, Cs.translate, ChromeUi.TRANSLATE))
+        if (onPage) es.add(ChromeUi.E.Row(33, Cs.addToHome, ChromeUi.ADD_TO_HOME))
+        if (ct != null) es.add(ChromeUi.E.Row(70, Cs.desktopSite, ChromeUi.DESKTOP, null, deskOf(ct)))
+        es.add(ChromeUi.E.Sep)
+        es.add(ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
+        es.add(ChromeUi.E.Row(34, Cs.help, ChromeUi.HELP))
+        val icons = mapOf(82 to "🔴", 50 to "🤖", 51 to "📤", 18 to "🔗", 7 to "🧹", 60 to "G", 61 to "🔑", 62 to "👥", 63 to "✨")
+        val extra = listOf(
             "অটো-রেকর্ডার" to listOf(82),
             "এজেন্ট এবং ওয়ার্কস্পেস" to listOf(50, 51, 9, 11, 10),
-            "পেজ" to listOf(12),
-            "লাইব্রেরি" to listOf(22, 30, 27),
             "লগইন ও AI" to listOf(62, 61, 63, 60),
             "GitHub" to listOf(18, 13, 16, 40, 41, 42),
-            "অ্যাপ" to listOf(6, 7)
-        )
-        val icons = mapOf(82 to "🔴", 50 to "🤖", 51 to "📤", 18 to "🔗", 17 to "🔍", 1 to "＋", 2 to "↻", 12 to "→", 3 to "🖥", 4 to "⌘", 5 to "⚙", 6 to "🛡", 7 to "🧹", 60 to "G", 61 to "🔑", 62 to "👥", 63 to "✨", 72 to "📄")
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(10), dp(14), dp(22)) }
-        fun pick(it: MI) { d.dismiss(); m.click?.invoke(it) }
-        m.items.firstOrNull { it.itemId == 8 }?.let { u ->
-            col.addView(TextView(this).apply {
-                text = "⬆  অ্যাপ আপডেট করুন"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#4F46E5"), Color.parseColor("#7C3AED"))).apply { cornerRadius = dp(14).toFloat() }
-                setOnClickListener { pick(u) }
-            }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(10) })
-        }
-        for ((name, ids) in groups) {
+            "অ্যাপ" to listOf(7))
+        for ((name, ids) in extra) {
             val its = ids.mapNotNull { id -> m.items.firstOrNull { it.itemId == id } }
             if (its.isEmpty()) continue
-            col.addView(TextView(this).apply {
-                text = name; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#6B7280")); setPadding(dp(6), dp(10), 0, dp(6))
-            })
-            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = bg(Color.parseColor("#F5F6FA"), 16) }
-            its.forEachIndexed { i, it ->
-                val raw = it.title
-                val clean = raw.replace(Regex("^[^\\p{L}\\p{N}]+"), "")
-                val ic = icons[it.itemId] ?: raw.takeWhile { c -> !c.isLetterOrDigit() }.trim().ifEmpty { "•" }
-                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(11), dp(12), dp(11)) }
-                row.addView(TextView(this).apply {
-                    text = ic; textSize = 16f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#4F46E5")); background = bg(Color.parseColor("#E0E7FF"), 10)
-                }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(12) })
-                row.addView(TextView(this).apply { text = clean; textSize = 14.5f; setTextColor(Color.parseColor("#111827")) }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (it.isCheckable) row.addView(TextView(this).apply {
-                    text = if (it.isChecked) "চালু" else "বন্ধ"; textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.parseColor(if (it.isChecked) "#166534" else "#6B7280"))
-                    background = bg(Color.parseColor(if (it.isChecked) "#DCFCE7" else "#E5E7EB"), 12); setPadding(dp(10), dp(3), dp(10), dp(3))
-                })
-                row.setOnClickListener { _ -> pick(it) }
-                card.addView(row)
-                if (i < its.size - 1) card.addView(View(this).apply { setBackgroundColor(Color.parseColor("#E8EAF2")) },
-                    LinearLayout.LayoutParams(-1, 1).apply { leftMargin = dp(58) })
+            es.add(ChromeUi.E.Head(name))
+            for (it in its) {
+                val clean = it.title.replace(Regex("^[^\\p{L}\\p{N}]+"), "")
+                val ic = icons[it.itemId] ?: it.title.takeWhile { c -> !c.isLetterOrDigit() }.trim().ifEmpty { "•" }
+                es.add(ChromeUi.E.Row(it.itemId, clean, null, ic, if (it.isCheckable) it.isChecked else null))
             }
-            col.addView(card)
         }
-        val sv = ScrollView(this).apply { addView(col); isVerticalScrollBarEnabled = false }
-        // সবার নিচে স্থির: অ্যাপের নাম + সংস্করণ এবং শেয়ার বাটন
         @Suppress("DEPRECATION")
         val vName = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1" } catch (_: Exception) { "0.1" }
-        val foot = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(10), dp(14), dp(12)); setBackgroundColor(Color.parseColor("#F5F6FA"))
+        es.add(ChromeUi.E.Sep)
+        es.add(ChromeUi.E.Row(900, "Daily Browser v$vName.${Updater.curVer(this)}  ·  শেয়ার", ChromeUi.SHARE))
+        ChromeUi.showMenu(this, anchor, btns, es) { id ->
+            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
         }
-        foot.addView(TextView(this).apply {
-            text = "Daily Browser v$vName.${Updater.curVer(this@MainActivity)}"; textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#111827")); maxLines = 1
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(10) })
-        foot.addView(TextView(this).apply {
-            text = "↗ Share"; textSize = 13.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#4F46E5"))
-            background = bg(Color.parseColor("#E0E7FF"), 12); setPadding(dp(14), dp(8), dp(14), dp(8))
-            setOnClickListener { shareApp() }
-        })
-        val outer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(Color.WHITE); val r = dp(20).toFloat(); cornerRadii = floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r) }
-            clipToOutline = true
-            addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(foot, LinearLayout.LayoutParams(-1, -2))
-        }
-        d.setContentView(outer, ViewGroup.LayoutParams(-1, -1))
-        d.setCanceledOnTouchOutside(true)
-        // ডান পাশের সাইডবার: টুলবারের নিচের দাগ থেকে শুরু (পর্দার ওপর থেকে মাপা), তাই ⋮ বা বাইরে চাপলে স্বাভাবিকভাবে বন্ধ হয়
-        val barView = (anchor.parent as? View) ?: anchor
-        val loc = IntArray(2); barView.getLocationOnScreen(loc)
-        val top = loc[1] + barView.height
-        val dm = resources.displayMetrics
-        val w = minOf(dp(320), (dm.widthPixels * 0.84).toInt())
-        d.window?.apply {
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
-            setGravity(Gravity.TOP or Gravity.END)
-            addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setLayout(w, dm.heightPixels - top)
-            attributes = attributes.apply { y = top; x = 0; dimAmount = 0.4f }
-            setWindowAnimations(R.style.SideSheetAnim)
-        }
-        d.show()
     }
 
     // ---------- Termux:X11 (কম্পিউটার মোডের পর্দা) ----------
@@ -3326,6 +3441,8 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         val t = cur
         when {
             customView != null -> hideFullscreen()
+            chromeSettings != null -> hideChromePage()
+            chromePage != null -> { if (chromePage?.handleBack() != true) hideChromePage() }
             findBar.visibility == View.VISIBLE -> closeFind()
             overlay != null -> hideSwitcher()
             t != null && t.web.canGoBack() -> t.web.goBack()

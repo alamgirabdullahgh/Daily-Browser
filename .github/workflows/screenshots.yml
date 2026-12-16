@@ -3,7 +3,7 @@ name: UI Screenshots
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   shots:
     runs-on: ubuntu-latest
@@ -15,7 +15,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with: { gradle-version: '8.7' }
       - name: Build debug APK
-        run: gradle --no-daemon -Pvc=1 assembleDebug
+        shell: bash
+        run: |
+          mkdir -p shots
+          set +e
+          gradle --no-daemon -Pvc=1 assembleDebug > build.log 2>&1
+          rc=$?
+          if [ $rc -ne 0 ]; then (grep -E "^e: |error:|Unresolved|mismatch" build.log | head -40; echo ---- tail ----; tail -n 30 build.log) > shots/build-error.log; fi
+          exit $rc
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -27,14 +34,20 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: |
-            mkdir -p shots
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -n com.rahcare.termuxbrowser/.MainActivity
-            sleep 20
-            adb exec-out screencap -p > shots/01-home.png
-            adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml shots/01-home.xml || true
-            adb shell pm list packages | grep -i chrome > shots/chrome-installed.txt || true
+          script: bash tools/ui/shots.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: ui-shots, path: shots }
+      - name: Push shots to branch ui-shots (fresh emulator, no personal data)
+        if: always()
+        shell: bash
+        run: |
+          cp -r shots /tmp/shots
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git checkout --orphan ui-shots
+          git rm -rf . -q; git clean -fdxq
+          cp -r /tmp/shots/. .
+          git add -A
+          git commit -q -m "ui shots run ${{ github.run_number }}"
+          git push -f origin ui-shots

@@ -43,6 +43,10 @@ object History {
     }
 
     fun clear(c: Context) { sp(c).edit().putString("hist", "[]").apply() }
+    fun remove(c: Context, url: String) {
+        val a = JSONArray(); all(c).filter { it.second != url }.forEach { a.put(JSONObject().put("t", it.first).put("u", it.second).put("w", it.third)) }
+        sp(c).edit().putString("hist", a.toString()).apply()
+    }
 }
 
 object Browse {
