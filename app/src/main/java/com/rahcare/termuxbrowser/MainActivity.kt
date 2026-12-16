@@ -1302,23 +1302,25 @@ class MainActivity : Activity() {
     }
 
     /** একটি কমান্ড (id ধরে) চালায় — হোমের বোতাম আর সংযোগ ঠিক হওয়ার পর স্বয়ংক্রিয় পুনঃচেষ্টা দুটোই এটা ব্যবহার করে */
-    private fun runById(id: String) {
+    private fun runById(id: String, skipVncCheck: Boolean = false) {
         val cmd = Store.all(this).firstOrNull { it.id == id }
         if (cmd == null) { Toast.makeText(this, "কমান্ড পাওয়া যায়নি, হোম রিফ্রেশ করুন", Toast.LENGTH_SHORT).show(); return }
         if (Runner.installed(this) && !Runner.hasPermission(this)) { askRunPermission(true); return }
-        if ((cmd.id == "d10" || cmd.id == "d17") && !x11Installed()) {
-            AlertDialog.Builder(this).setTitle("Termux:X11 অ্যাপও লাগবে")
-                .setMessage("কম্পিউটার মোডের পর্দা দেখাতে আলাদা Termux:X11 অ্যাপ দরকার। এখন নামিয়ে ইনস্টল করব? (ইনস্টল শেষে কম্পিউটার মোডে আবার চাপুন)")
-                .setPositiveButton("ইনস্টল") { _, _ -> installX11() }
-                .setNegativeButton("বাতিল", null).show()
+        // কম্পিউটার মোড (VNC): আগে থেকেই চালু থাকলে আবার না চালিয়ে সরাসরি ট্যাবে খুলি; নইলে ধাপে ধাপে ইনস্টল/চালু (থেমে গেলে আবার চাপলে বাকিটা থেকে)
+        if (cmd.id == "d17" && !skipVncCheck) {
+            Thread {
+                val up = vncUp()
+                runOnUiThread { if (up) openVncTab() else runById(id, true) }
+            }.start()
             return
         }
         val cliPort = CliAgents.webPort(cmd.id)
-        val run = if (cmd.id == "d12" || cliPort != null) cmd.copy(script = cmd.script.replace("@@WEBPW@@", webPw())) else cmd
+        val run = if (cmd.id == "d17") cmd.copy(script = cmd.script.replace("@@VNCPW@@", vncPw()))
+            else if (cmd.id == "d12" || cliPort != null) cmd.copy(script = cmd.script.replace("@@WEBPW@@", webPw())) else cmd
         val (job, err) = Runner.run(this, run)
         if (err == null && cmd.id == "d12") waitWebTerm()
         if (err == null && cliPort != null) waitWebTerm(cliPort, CliAgents.webPath(cmd.id), CliAgents.WEB_VER)   // CLI বাটন: টার্মিনাল চালু হলে ব্রাউজারের ট্যাবে খোলে
-        if (err == null && (cmd.id == "d10" || cmd.id == "d17") && job != null) openX11WhenReady(job)
+        if (err == null && cmd.id == "d17") waitVnc()
         if (err != null) AlertDialog.Builder(this).setTitle("চালানো যায়নি").setMessage(err).setPositiveButton("ঠিক আছে", null).show()
         else if (job != null) openJobTab(job)
         else Toast.makeText(this, "Termux স্ক্রিনে চলছে: ${cmd.title}", Toast.LENGTH_SHORT).show()
@@ -3379,6 +3381,36 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         ChromeUi.showMenu(this, anchor, btns, es) { id ->
             when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
         }
+    }
+
+    // ---------- কম্পিউটার মোড: VNC + noVNC (অ্যাপের ট্যাবে) ----------
+    /** VNC পাসওয়ার্ড: ৮ অক্ষর (VNC-র সীমা), ওয়েব-টার্মিনালের পাসওয়ার্ড থেকেই; শুধু 127.0.0.1-এ চলে */
+    private fun vncPw() = webPw().take(8)
+    private fun vncUrl() = "http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true&password=${vncPw()}"
+    private fun vncUp(): Boolean = try {
+        val c = java.net.URL("http://127.0.0.1:6080/vnc.html").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 500; c.readTimeout = 800
+        try { c.responseCode == 200 } finally { c.disconnect() }
+    } catch (_: Exception) { false }
+    private fun openVncTab() {
+        val ex = tabs.firstOrNull { it.url.startsWith("http://127.0.0.1:6080") }
+        if (ex != null) { select(ex); ex.web.loadUrl(vncUrl()); ex.web.reload() } else { newTab(null); go(vncUrl()) }
+    }
+    private var vncWaiting = false
+    /** ডেস্কটপ চালু হলে (৬০৮০ খুললে) ট্যাবে খোলে। ইনস্টল ঘণ্টাখানেক লাগতে পারে, তাই অপেক্ষা দীর্ঘ; অ্যাপ সামনে আসার পর খোলে */
+    private fun waitVnc() {
+        if (vncWaiting) return
+        vncWaiting = true
+        Thread {
+            var up = false
+            val end = System.currentTimeMillis() + 3 * 3600_000L
+            while (System.currentTimeMillis() < end) {
+                if (vncUp()) { up = true; break }
+                try { Thread.sleep(2000) } catch (_: Exception) {}
+            }
+            vncWaiting = false
+            if (up) runOnUiThread { openVncTab() }
+        }.start()
     }
 
     // ---------- Termux:X11 (কম্পিউটার মোডের পর্দা) ----------
