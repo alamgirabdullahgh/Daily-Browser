@@ -138,30 +138,30 @@ function start(){const ok=!!tok();document.getElementById("setup").style.display
 const DV=window.DailyVoice;
 let NOTE="",MODE="online",LANG="bn-BD",MUTE=false,CONV=false,LIS=false,SPK=false,BUSY=false,NOM=0,CUR=null,LASTQ="";
 try{LANG=localStorage.getItem("dv_lang")||"bn-BD";MUTE=localStorage.getItem("dv_mute")==="1";CONV=localStorage.getItem("dv_conv")==="1"}catch(e){}
-function vsave(){try{localStorage.setItem("dv_lang",LANG);localStorage.setItem("dv_mute",MUTE?"1":"0");localStorage.setItem("dv_conv",CONV?"1":"0")}catch(e){}}
+function vsave(){try{localStorage.setItem("dv_lang",LANG);localStorage.setItem("dv_mute",MUTE?"1":"0");localStorage.setItem("dv_conv",CONV?"1":"0")}catch(e){}try{if(DV&&DV.convSet)DV.convSet(CONV,LANG,MUTE)}catch(e){}}
 function vst(s){document.getElementById("vst").textContent=s||""}
 function vui(){const g=id=>document.getElementById(id),on=(b,c)=>{b.style.background=c||"transparent";b.style.color=c?"#fff":""};
   g("mic").textContent=SPK?"🗣":LIS?"👂":BUSY?"…":"🎙";on(g("mic"),LIS?"var(--r)":SPK?"var(--w)":BUSY?"var(--mu)":CONV?"var(--g)":"");
   g("lgb").textContent=LANG==="bn-BD"?"বাং":"EN";g("mtb").textContent=MUTE?"🔇":"🔊"}
 const WAKE=/^\s*(?:hey\s+|হেই\s+)?(?:daily|my|ডেইলি|ডেলি|মাই)\s*(?:agent|এজেন্ট)[\s,।!?]*/i;let AWAKE=0;
 function vlisten(){if(!DV||document.hidden)return;if(SPK){DV.stopSpeak();SPK=false}DV.listen(LANG)}
-function vafter(){if(CONV)setTimeout(()=>{if(CONV&&!LIS&&!SPK&&!BUSY)vlisten()},500)}
-function vask(text){LASTQ=text;const l=document.getElementById("vlog");CUR=document.createElement("div");CUR.className="card";CUR.style.marginBottom="8px";
+function vafter(){}
+function vask(text,noAsk){LASTQ=text;const l=document.getElementById("vlog");CUR=document.createElement("div");CUR.className="card";CUR.style.marginBottom="8px";
   CUR.innerHTML="<div class='meta'><span>🎙 আপনি</span></div><div style='white-space:pre-wrap'>"+esc(text)+"</div><div class='meta' style='margin-top:6px'><span>🤖 Daily Agent</span></div><div class='ans' style='white-space:pre-wrap'>ভাবছি…</div>";
-  l.prepend(CUR);while(l.children.length>10)l.lastChild.remove();BUSY=true;vst("ভাবছি…");DV.ask("[ভয়েস] "+text)}
+  l.prepend(CUR);while(l.children.length>10)l.lastChild.remove();BUSY=true;vst("ভাবছি…");if(!noAsk)DV.ask("[ভয়েস] "+text)}
 function vsay(raw){const s=raw.replace(/```[\s\S]*?```/g," ").replace(/https?:\/\/\S+/g," ").replace(/[*_#`>|~]/g,"").replace(/^\s*[-•]\s+/gm,"").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,"").replace(/\s+/g," ").trim();
   if(!s){vafter();return}SPK=true;vst("বলছি…");DV.speak(s,/[\u0980-\u09FF]/.test(s)?"bn-BD":"en-US")}
 window.onVoice=function(type,text){
   if(type==="ready"){LIS=true;NOM=0;vst("শুনছি…")}
   else if(type==="partial"){vst(text)}
   else if(type==="end"){vst("বুঝছি…")}
-  else if(type==="final"){LIS=false;NOM=0;
-    if(!CONV)vask(text);
-    else{const m=text.match(WAKE),q=m?text.slice(m[0].length).trim():text.trim();
-      if(q&&(m||Date.now()<AWAKE)){AWAKE=0;vask(q)}
-      else{if(m){AWAKE=Date.now()+10000;vst("বলুন…")}else vst("ডাকুন: ডেইলি এজেন্ট / মাই এজেন্ট");setTimeout(()=>{if(CONV&&!LIS&&!SPK&&!BUSY)vlisten()},400)}}}
+  else if(type==="final"){LIS=false;NOM=0;if(!CONV)vask(text)}
+  else if(type==="heard"){vask(text,true)}
+  else if(type==="note"){vst(text)}
+  else if(type==="speak_start"){SPK=true;vst("বলছি…")}
+  else if(type==="conv_off"){CONV=false;vsave()}
   else if(type==="mode"){MODE=text;vst(text==="offline"?"অফলাইনে ভাবছি…":"ভাবছি…")}
-  else if(type==="answer"){BUSY=false;const a=CUR&&CUR.querySelector(".ans");if(a){a.textContent=text;const hd=CUR.querySelectorAll(".meta span")[1];if(hd)hd.textContent="🤖 Daily Agent"+(MODE==="offline"?" · অফলাইন":"")};vst("");if(MUTE)vafter();else vsay(text)}
+  else if(type==="answer"){BUSY=false;const a=CUR&&CUR.querySelector(".ans");if(a){a.textContent=text;const hd=CUR.querySelectorAll(".meta span")[1];if(hd)hd.textContent="🤖 Daily Agent"+(MODE==="offline"?" · অফলাইন":"")};vst("");if(!CONV&&!MUTE)vsay(text)}
   else if(type==="handoff"){BUSY=false;const a=CUR&&CUR.querySelector(".ans");if(a)a.textContent="এটা কোডিং এজেন্টের কাজ — সারিতে পাঠানো হলো।";vst("");const t=document.getElementById("t");t.value=LASTQ;upd();send();vafter()}
   else if(type==="ai_err"){BUSY=false;const a=CUR&&CUR.querySelector(".ans");if(a)a.textContent="উত্তর আনা যায়নি ("+text+")। মেনু › AI সহকারী-তে Gemini কী আছে কি না দেখুন।";vst("");CONV=false;vsave()}
   else if(type==="speak_note"){NOTE=text;vst(text)}
@@ -170,14 +170,15 @@ window.onVoice=function(type,text){
     if(text==="perm"){alert("মাইকের অনুমতি দিন: ⋮ › অ্যাপ অনুমতি");CONV=false;vsave()}
     else if(text==="unavailable"){alert("এই ফোনে স্পিচ-রিকগনিশন সার্ভিস পাওয়া যায়নি (Google অ্যাপ/Speech Services দরকার)");CONV=false;vsave()}
     else if(text==="offline_pack"){alert("অফলাইনে শুনতে ফোনে ভাষার ভয়েস-প্যাক লাগবে: সেটিংস › Google › ভয়েস (বা সেটিংস › ভাষা ও ইনপুট › ভয়েস ইনপুট) › অফলাইন স্পিচ রিকগনিশন › বাংলা/English নামান");CONV=false;vsave()}
-    else if(text==="nomatch"){vst("কিছু শুনতে পাইনি");if(CONV)setTimeout(()=>{if(CONV&&!LIS&&!SPK&&!BUSY)vlisten()},400)}
-    else{vst("মাইক ত্রুটি ("+text+")");CONV=false;vsave()}}
+    else if(text==="nomatch"){vst("কিছু শুনতে পাইনি")}
+    else{vst("মাইক ত্রুটি ("+text+")")}}
   vui()};
 function micTap(){if(!DV){alert("ভয়েস শুধু অ্যাপের ভেতরের হাবে চলে");return}
-  if(SPK){DV.stopSpeak();SPK=false;vst("");vui();return}
+  if(SPK){DV.stopSpeak();SPK=false;vst("");if(CONV&&DV.convSkip)DV.convSkip();vui();return}
+  if(CONV&&LIS)return;
   if(LIS){DV.stopListen();LIS=false;vst("");vui();return}
   if(BUSY)return;vlisten()}
-function cvTap(){if(!DV)return;CONV=!CONV;vsave();if(CONV){if(!LIS&&!SPK&&!BUSY)vlisten()}else{if(LIS){DV.stopListen();LIS=false}vst("")}vui()}
+function cvTap(){if(!DV)return;CONV=!CONV;vsave();if(!CONV){LIS=false;SPK=false;vst("")}vui()}
 function lgTap(){LANG=LANG==="bn-BD"?"en-US":"bn-BD";vsave();vui()}
 function mtTap(){MUTE=!MUTE;vsave();if(MUTE&&SPK){DV.stopSpeak();SPK=false;vafter()}if(!MUTE&&DV){SPK=true;vst("শব্দ পরীক্ষা…");DV.speak(LANG==="bn-BD"?"আমি ডেইলি এজেন্ট। এখন আমি কথা বলছি, আপনি কি আমার কণ্ঠ শুনতে পাচ্ছেন?":"I am Daily Agent. Can you hear my voice?",LANG)}vui()}
 (function(){const b=document.getElementById("mic");let tm=0,lp=false;
@@ -185,6 +186,7 @@ function mtTap(){MUTE=!MUTE;vsave();if(MUTE&&SPK){DV.stopSpeak();SPK=false;vafte
   b.addEventListener("touchend",()=>clearTimeout(tm));b.addEventListener("touchmove",()=>clearTimeout(tm));
   const orig=window.micTap;window.micTap=function(){if(lp){lp=false;return}orig()}})();
 if(DV){document.getElementById("vrow").style.display="flex";vui();vst("🎙 চেপে বলুন · 🔊 চেপে শব্দ পরীক্ষা")}
-document.addEventListener("visibilitychange",()=>{if(!DV)return;if(document.hidden){if(LIS){DV.stopListen();LIS=false;vui()}}else if(CONV&&!LIS&&!SPK&&!BUSY)vlisten()});
+document.addEventListener("visibilitychange",()=>{if(!DV)return;if(document.hidden&&!CONV&&LIS){DV.stopListen();LIS=false;vui()}});
+if(DV&&CONV)vsave();
 start();
 </script></body></html>

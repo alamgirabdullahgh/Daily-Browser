@@ -122,6 +122,104 @@ object Voice {
         else emit("error", "perm")
     }
 
+
+    // ───────── কথোপকথন মোড (ব্যাকগ্রাউন্ডেও চলে; হাব-পাতা না থাকলেও) ─────────
+    @Volatile var convOn = false
+    private var convAct: Activity? = null
+    private var convLang = "bn-BD"
+    private var convMute = false
+    private var hubSink: ((String, String) -> Unit)? = null
+    private var awake = 0L
+    private var convErr = 0
+    private val WAKE = Regex("^\\s*(?:hey\\s+|হেই\\s+)?(?:daily|my|ডেইলি|ডেলি|মাই)\\s*(?:agent|এজেন্ট)[\\s,।!?]*", RegexOption.IGNORE_CASE)
+    private val convRun = Runnable { if (convOn) convListen() }
+    private val convSink: (String, String) -> Unit = { t, x -> hubSink?.invoke(t, x); if (convOn) convEvent(t, x) }
+
+    private fun convLater(ms: Long) { main.removeCallbacks(convRun); main.postDelayed(convRun, ms) }
+    private fun convListen() {
+        val a = convAct ?: return
+        try { listen(a, convLang, convSink) } catch (e: Exception) { convLater(2000) }
+    }
+
+    /** হাব-পাতা থেকে: চালু/বন্ধ বা ভাষা/মিউট বদল। চালু অবস্থায় আবার ডাকলে শুধু সেটিং বদলায় */
+    fun convSet(a: Activity, on: Boolean, lang: String, mute: Boolean, s: (String, String) -> Unit) {
+        hubSink = s; convLang = lang; convMute = mute
+        if (on && !convOn) {
+            convOn = true; convAct = a; convErr = 0; awake = 0L
+            try { a.startForegroundService(Intent(a, VoiceService::class.java)) } catch (_: Exception) {}
+            convListen()
+        } else if (!on && convOn) convStop(false)
+    }
+
+    fun convStop(notifyHub: Boolean = true) {
+        convOn = false
+        main.removeCallbacks(convRun)
+        stopListen(); stopSpeak()
+        try { convAct?.let { it.stopService(Intent(it, VoiceService::class.java)) } } catch (_: Exception) {}
+        if (notifyHub) hubSink?.invoke("conv_off", "")
+    }
+
+    /** মাইক চেপে বলা থামিয়ে সরাসরি আবার শোনায় */
+    fun convSkip() { if (convOn) { stopSpeak(); convLater(200) } }
+
+    private fun convEvent(t: String, x: String) {
+        val a = convAct ?: return
+        when (t) {
+            "ready" -> convErr = 0
+            "final" -> {
+                convErr = 0
+                val m = WAKE.find(x)
+                val q = if (m != null) x.substring(m.range.last + 1).trim() else x.trim()
+                if (q.isNotEmpty() && (m != null || System.currentTimeMillis() < awake)) { awake = 0L; convAsk(a, q) }
+                else { if (m != null) { awake = System.currentTimeMillis() + 10000L; hubSink?.invoke("note", "বলুন…") }; convLater(400) }
+            }
+            "error" -> when (x) {
+                "nomatch" -> convLater(400)
+                "perm", "unavailable", "offline_pack" -> convStop(true)
+                else -> { convErr++; if (convErr >= 6) convStop(true) else convLater(1500) }
+            }
+            "speak_end" -> convLater(500)
+        }
+    }
+
+    private fun convAsk(a: Activity, q: String) {
+        hubSink?.invoke("heard", q)
+        askCore(a, "[ভয়েস] $q") { mode, type, body ->
+            hubSink?.invoke("mode", mode); hubSink?.invoke(type, body)
+            if (!convOn) return@askCore
+            if (type == "answer" && !convMute) {
+                val sp = body.replace(Regex("```[\\s\\S]*?```"), " ").replace(Regex("https?://\\S+"), " ")
+                    .replace(Regex("[*_#`>|~]"), "").replace(Regex("(?m)^\\s*[-•]\\s+"), "")
+                    .replace(Regex("[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}]"), "").replace(Regex("\\s+"), " ").trim()
+                if (sp.isEmpty()) convLater(300)
+                else { hubSink?.invoke("speak_start", ""); speak(a, sp, if (sp.any { it in '\u0980'..'\u09FF' }) "bn-BD" else "en-US", convSink) }
+            } else if (type == "ai_err") convStop(true)
+            else convLater(500)
+        }
+    }
+
+    /** প্রশ্ন → উত্তর (callback: মোড, ধরন answer|handoff|ai_err, লেখা), মূল থ্রেডে ফেরে */
+    fun askCore(act: Activity, text: String, cb: (String, String, String) -> Unit) {
+        Macro.command(act, text)?.let { r -> cb("offline", "answer", r); return }
+        Thread {
+            var type = "answer"; var body = ""; var mode = "online"
+            try {
+                var done = false
+                if (LocalBrain.online(act) && AiRouter.hasKey(act)) {
+                    val pr = AiAgent.prepare(act, text)
+                    val out = AiAgent.run(act, pr.first + pr.second)
+                    if (out != null && out.handoff) { type = "handoff"; done = true }
+                    else if (out != null) { body = out.text; done = true }
+                }
+                if (!done) { mode = "offline"; body = LocalBrain.answer(act, text) }
+            } catch (e: Exception) {
+                mode = "offline"
+                body = try { LocalBrain.answer(act, text) } catch (e2: Exception) { type = "ai_err"; e.javaClass.simpleName + ": " + (e.message ?: "").take(60) }
+            }
+            act.runOnUiThread { cb(mode, type, body) }
+        }.start()
+    }
+
     // ───────── মুখ ─────────
     fun stopSpeak() {
         speakGen++
@@ -342,27 +440,34 @@ class VoiceBridge(private val act: Activity, private val ok: () -> Boolean, priv
     @JavascriptInterface fun addAgent() { guard { onAddAgent() } }
     @JavascriptInterface fun aiKey() { guard { onAiKey() } }
     @JavascriptInterface fun lastError(): String = Voice.lastErr
-    /** সরাসরি প্রশ্ন (GitHub বাস না ঘুরে)। অনলাইনে Gemini, নইলে/ব্যর্থ হলে অফলাইন মস্তিষ্ক। উত্তর onVoice("answer"|"handoff"|"ai_err") */
+    /** সরাসরি প্রশ্ন। উত্তর onVoice("answer"|"handoff"|"ai_err") */
     @JavascriptInterface fun ask(text: String) {
         act.runOnUiThread { if (!ok()) return@runOnUiThread
-            Macro.command(act, text)?.let { r -> sink("mode", "offline"); sink("answer", r); return@runOnUiThread }   // "চালাও <কাজের নাম>"
-            Thread {
-                var type = "answer"; var body = ""; var mode = "online"
-                try {
-                    var done = false
-                    if (LocalBrain.online(act) && AiRouter.hasKey(act)) {
-                        val pr = AiAgent.prepare(act, text)
-                        val out = AiAgent.run(act, pr.first + pr.second)
-                        if (out != null && out.handoff) { type = "handoff"; done = true }
-                        else if (out != null) { body = out.text; done = true }
-                    }
-                    if (!done) { mode = "offline"; body = LocalBrain.answer(act, text) }
-                } catch (e: Exception) {
-                    mode = "offline"
-                    body = try { LocalBrain.answer(act, text) } catch (e2: Exception) { type = "ai_err"; e.javaClass.simpleName + ": " + (e.message ?: "").take(60) }
-                }
-                act.runOnUiThread { sink("mode", mode); sink(type, body) }
-            }.start()
+            Voice.askCore(act, text) { mode, type, body -> sink("mode", mode); sink(type, body) }
         }
     }
+    /** কথোপকথন মোড: এখন নেটিভ লুপ চালায় (অ্যাপ ব্যাকগ্রাউন্ডে গেলেও) */
+    @JavascriptInterface fun convSet(on: Boolean, lang: String, mute: Boolean) { act.runOnUiThread { if (ok() || !on) Voice.convSet(act, on, lang, mute, sink) } }
+    @JavascriptInterface fun convSkip() { act.runOnUiThread { Voice.convSkip() } }
+}
+
+/** কথোপকথন মোডে মাইক চালু রাখার ফোরগ্রাউন্ড সার্ভিস — অ্যাপ ব্যাকগ্রাউন্ডে গেলেও শোনা ও কাজ চলে */
+class VoiceService : android.app.Service() {
+    override fun onBind(i: Intent?): android.os.IBinder? = null
+    private var wl: android.os.PowerManager.WakeLock? = null
+    override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel("voice", "Daily Agent শোনা", android.app.NotificationManager.IMPORTANCE_LOW))
+        val pi = android.app.PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), android.app.PendingIntent.FLAG_IMMUTABLE)
+        val n = android.app.Notification.Builder(this, "voice").setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Daily Agent").setContentText("ডাকুন: ডেইলি এজেন্ট — শুনছে").setContentIntent(pi).setOngoing(true).build()
+        if (android.os.Build.VERSION.SDK_INT >= 30) startForeground(9, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        else startForeground(9, n)
+        try {
+            if (wl == null) wl = getSystemService(android.os.PowerManager::class.java).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "termuxbrowser:voice")
+            if (wl?.isHeld != true) wl?.acquire(6 * 60 * 60 * 1000L)
+        } catch (_: Exception) {}
+        return START_NOT_STICKY
+    }
+    override fun onDestroy() { super.onDestroy(); try { if (wl?.isHeld == true) wl?.release() } catch (_: Exception) {} }
 }
