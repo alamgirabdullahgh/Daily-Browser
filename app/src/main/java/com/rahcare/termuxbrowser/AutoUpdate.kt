@@ -118,8 +118,6 @@ object AutoUpdate {
 
         // অ্যাপ সামনে খোলা থাকলে অপেক্ষা: ফোন তখন নীরব ইনস্টল না করে নিশ্চিত-পর্দা চায়। পর্দা ব্যাকগ্রাউন্ডে গেলেই শুরু হয়
         if (fg) return
-        // নিশ্চিত-পর্দা খুললে অ্যাপ ব্যাকগ্রাউন্ডে যায়; তখন একই APK-র দ্বিতীয় ইনস্টল শুরু হলে আগেরটা ভেস্তে যেতে পারে
-        if (System.currentTimeMillis() - Updater.installingAt < 3 * 60 * 1000L) return
         val tries = if (s.getInt("auto_v", 0) == i.v) s.getInt("auto_n", 0) else 0
         if (tries < MAX_TRIES && c.packageManager.canRequestPackageInstalls()) {
             val silent = Build.VERSION.SDK_INT >= 31 && s.getInt("silent_fail", 0) < MAX_SILENT_FAILS

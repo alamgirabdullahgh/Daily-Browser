@@ -23,8 +23,6 @@ object Updater {
     /** ইনস্টল বাতিল/ব্যর্থ হলে বোতাম আগের অবস্থায় ফেরাতে (MainActivity বসায়) */
     @Volatile var onFail: (() -> Unit)? = null
     private const val MAX_SILENT_FAILS = 3
-    /** অ্যাপের ভেতরের ইনস্টল কখন শুরু হলো (০ = চলছে না)। এটা চলাকালে ব্যাকগ্রাউন্ড আপডেটার দ্বিতীয় ইনস্টল শুরু করে না */
-    @Volatile var installingAt = 0L
     private fun sp(c: Context) = c.getSharedPreferences("updater", Context.MODE_PRIVATE)
 
     /** নিশ্চিত-পর্দা ছাড়া (নীরব) ইনস্টল চেষ্টা করা যাবে কি না: Android 12+, এবং পরপর ৩ বার ফোন আটকে না থাকলে */
@@ -99,7 +97,6 @@ object Updater {
         val p = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(
             if (silent) PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED else PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
-        installingAt = System.currentTimeMillis()
         val id = inst.createSession(p)
         return try {
             val s = inst.openSession(id)
@@ -122,7 +119,6 @@ object Updater {
             Reopen.arm(c)     // আপডেটের পর অ্যাপ আবার খুলতে হবে (অন্য অ্যাপ ইনস্টল হলে MY_PACKAGE_REPLACED আসে না, তাই ক্ষতি নেই)
             s.commit(pi.intentSender); null
         } catch (e: Exception) {
-            installingAt = 0L
             try { inst.abandonSession(id) } catch (_: Exception) {}
             "${e.javaClass.simpleName}: ${e.message?.take(70)}"
         }
@@ -146,7 +142,6 @@ class UpdateReceiver : BroadcastReceiver() {
             }
             PackageInstaller.STATUS_SUCCESS -> {}
             else -> {
-                Updater.installingAt = 0L
                 Updater.markPending(c)
                 if (i.getBooleanExtra("silent", false)) Updater.noteSilentFail(c)
                 try { Updater.onFail?.invoke() } catch (_: Exception) {}
