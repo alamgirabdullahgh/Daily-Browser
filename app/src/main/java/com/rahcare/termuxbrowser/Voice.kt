@@ -133,6 +133,7 @@ object Voice {
     fun speak(a: Activity, text: String, lang: String, s: (String, String) -> Unit) {
         sink = s
         stopSpeak()
+        hush(a.applicationContext, false)   // শোনার সময় চুপ করানো ভলিউম যেন কণ্ঠ আটকে না রাখে
         val gen = speakGen
         val clean = text.trim().take(1800)
         if (clean.isEmpty()) { emit("speak_end"); return }
@@ -294,10 +295,14 @@ object Voice {
             if (gen != speakGen) return@post
             fun go() {
                 val t = tts ?: run { emit("speak_end", "err"); return }
-                val r = t.setLanguage(Locale.forLanguageTag(lang))
-                if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                // ফোনে বাংলা কণ্ঠ না থাকলে ইঞ্জিনের ডিফল্ট/ইংরেজি দিয়ে চেষ্টা; একেবারেই না হলে তবেই "nolang"
+                fun ok(r: Int) = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
+                var usedLang = false
+                for (tag in listOf(lang, lang.substringBefore('-'), if (lang.startsWith("bn")) "hi-IN" else "en-US", "en-US")) {
+                    if (ok(t.setLanguage(Locale.forLanguageTag(tag)))) { usedLang = true; if (tag != lang) emit("speak_note", "ফোনে এই ভাষার কণ্ঠ নেই — $tag কণ্ঠে বলছি"); break }
+                }
+                if (!usedLang) {
                     emit("speak_end", "nolang")
-                    try { c.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
                     return
                 }
                 val started = java.util.concurrent.atomic.AtomicBoolean(false)
