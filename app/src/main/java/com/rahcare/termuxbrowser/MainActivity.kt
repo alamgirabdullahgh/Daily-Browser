@@ -59,6 +59,7 @@ class Tab(val web: WebView) {
     var lastChatUrl = ""       // ওই লেখা যে পাতার (ঠিকানার পথ), ভুল চ্যাটের লেখা না যাওয়ার জন্য
     var lastChatAt = 0L
     var thumb: Bitmap? = null  // ট্যাব তালিকার ছোট প্রিভিউ
+    var opener: Tab? = null    // যে ট্যাব থেকে এটা খুলেছে (ক্রোমের মতো: ইতিহাস শেষ হলে Back এখানে ফেরে)
     var errUrl: String? = null // ত্রুটির পাতা দেখাচ্ছে হলে আসল ঠিকানা (নেট ফিরলে নিজে থেকে আবার খুলবে)
     var incognito = false      // ইনকগনিটো ট্যাব (সাময়িক আলাদা প্রোফাইল, ইতিহাস নেই)
     var profileName: String? = null  // ইনকগনিটো প্রোফাইলের নাম
@@ -752,6 +753,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(v: WebView, u: String) {
                 if (t.sleepUrl.isNotEmpty() && u.startsWith("about:blank")) return
                 if (v.title != Browse.ERR_TITLE) t.errUrl = null
+                if (u.startsWith("http")) handler.postDelayed({ if (t === cur && overlay == null && tabs.contains(t)) snap(t) }, 2500L)   // ট্যাব-তালিকার ছবি তাজা রাখতে
                 handler.removeCallbacks(flushRun); handler.postDelayed(flushRun, 4000L)   // পাতা লোডের পর (লগইন সম্ভবত হয়েছে) কুকি ডিস্কে
                 if (u.startsWith("http")) v.evaluateJavascript(Browse.KEEP_JS, null)
                 Macro.onPage(this@MainActivity, v, u)
@@ -800,6 +802,7 @@ class MainActivity : Activity() {
             override fun onReceivedTitle(v: WebView, title: String?) { if (!t.isHome && t.jobKey == null && !title.isNullOrBlank()) t.title = title }
             override fun onCreateWindow(v: WebView, d: Boolean, g: Boolean, m: Message): Boolean {
                 val n = newTab(null, t.site, t.incognito, t.profileName)  // পপআপ (যেমন লগইন) একই প্রোফাইলে খুলুক
+                n.opener = t
                 // পপআপ/নতুন উইন্ডো যে ট্যাব থেকে খুলল তার ডেস্কটপ-অবস্থা পাবে (আগে সাধারণ সুইচ থেকে আসত, তাই ডেস্কটপ হারিয়ে যেত); লোড শুরুর আগেই বসে
                 if (n.desk != t.desk) { n.desk = t.desk; applyDesktop(n) }
                 n.deskAuto = t.deskAuto; n.deskReport = t.desk
@@ -896,16 +899,37 @@ class MainActivity : Activity() {
         } catch (e: Exception) { if (dk) Toast.makeText(this, "ডেস্কটপ স্ক্রিপ্ট বসেনি: " + (e.message ?: e.javaClass.simpleName).take(80), Toast.LENGTH_LONG).show() }
     }
 
-    /** ট্যাবের ছোট ছবি তোলে (ট্যাব তালিকায় ক্রোমের মতো প্রিভিউ দেখাতে) */
+    /** ট্যাবের ছোট ছবি তোলে (ট্যাব তালিকায় ক্রোমের মতো প্রিভিউ দেখাতে) এবং ডিস্কেও রাখে, যাতে ঘুমন্ত/অ্যাপ-পুনরায়-চালু ট্যাবেও ছবি দেখা যায় */
     private fun snap(t: Tab) {
         try {
+            if (t.sleepUrl.isNotEmpty() || t.incognito) return
+            val wu = t.web.url ?: ""
+            if (wu.isEmpty() || wu.startsWith("about:blank")) return
             val w = t.web.width; val h = t.web.height
             if (w <= 0 || h <= 0) return
             val sc = 0.4f
             val b = Bitmap.createBitmap(maxOf(1, (w * sc).toInt()), maxOf(1, (h * sc).toInt()), Bitmap.Config.RGB_565)
             val c = Canvas(b); c.drawColor(Color.WHITE); c.scale(sc, sc); t.web.draw(c)
             t.thumb = b
+            if (wu.startsWith("http")) {
+                val f = thumbFile(wu)
+                Thread { try { java.io.FileOutputStream(f).use { o -> b.compress(Bitmap.CompressFormat.JPEG, 70, o) } } catch (_: Exception) {} }.start()
+            }
         } catch (_: Exception) {}
+    }
+
+    private fun thumbFile(url: String): java.io.File {
+        val d = java.io.File(filesDir, "thumbs"); d.mkdirs()
+        return java.io.File(d, Integer.toHexString(url.hashCode()) + ".jpg")
+    }
+
+    /** ট্যাবের ছবি মেমরিতে না থাকলে ডিস্ক থেকে আনে (ঘুমন্ত ট্যাব বা অ্যাপ নতুন করে চালুর পর) */
+    private fun thumbOf(t: Tab): Bitmap? {
+        t.thumb?.let { return it }
+        if (t.incognito) return null
+        val u = if (t.sleepUrl.isNotEmpty()) t.sleepUrl else (t.web.url?.takeIf { it.startsWith("http") } ?: t.url)
+        if (!u.startsWith("http")) return null
+        return try { val f = thumbFile(u); if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.path)?.also { t.thumb = it } else null } catch (_: Exception) { null }
     }
 
     /** ঘুমন্ত ট্যাব জাগায় (ঠিকানা আবার লোড) */
@@ -1471,7 +1495,7 @@ class MainActivity : Activity() {
     private fun linkMenu(t: Tab, link: String?, img: String?) {
         val items = mutableListOf<Pair<String, () -> Unit>>()
         if (!link.isNullOrBlank()) {
-            items.add(Pair("নতুন ট্যাবে খুলুন") { newTab(link, t.site, t.incognito, t.profileName) })
+            items.add(Pair("নতুন ট্যাবে খুলুন") { newTab(link, t.site, t.incognito, t.profileName).opener = t })
             items.add(Pair("লিংক কপি করুন") { copyText(link) })
             items.add(Pair("লিংক শেয়ার করুন") { shareText(link) })
         }
@@ -1764,7 +1788,8 @@ class MainActivity : Activity() {
         }
         val ex = tabs.firstOrNull { it.site == id }
         if (ex != null) { select(ex); if (fresh) ex.web.loadUrl(url ?: site.url); return ex }
-        return newTab(url ?: site.url, id)
+        val from = cur
+        return newTab(url ?: site.url, id).also { n -> if (from != null && from !== n && from.jobKey == null) n.opener = from }
     }
 
     /** AI-এজেন্টের জন্য (UI থ্রেডে ডাকুন): খোলা ওয়ার্কস্পেস-ট্যাবের পাতার অবস্থা (লগইন-ফর্ম আছে কিনা) */
@@ -2917,7 +2942,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                 }, LinearLayout.LayoutParams(dp(40), dp(40)))
                 card.addView(hd, LinearLayout.LayoutParams(-1, dp(40)))
                 val st = t.jobKey?.let { jk -> Jobs.find(jk)?.let { j -> if (j.status == "running") "চলছে…" else if (j.status == "ok") "সম্পন্ন ✓" else if (j.status == "stopped") "বন্ধ ■" else "ব্যর্থ ✗" } }
-                val th = t.thumb
+                val th = thumbOf(t)
                 if (th != null && st == null) {
                     card.addView(ImageView(this).apply { setImageBitmap(th); scaleType = ImageView.ScaleType.CENTER_CROP; round(this, 12) }, LinearLayout.LayoutParams(-1, dp(200)))
                 } else {
@@ -3533,9 +3558,10 @@ return R('idle',null)}catch(e){return 'err'}})()"""
             findBar.visibility == View.VISIBLE -> closeFind()
             overlay != null -> hideSwitcher()
             t != null && t.web.canGoBack() -> t.web.goBack()
-            t != null && !t.isHome -> loadHome(t)
-            tabs.size > 1 && t != null -> closeTab(t)
-            else -> super.onBackPressed()
+            // ক্রোমের মতো: ইতিহাস শেষ হলে, যে ট্যাব থেকে খুলেছিল সেখানে ফেরা (ওয়ার্কস্পেস ট্যাব বন্ধ না করে রাখি, কাজ চলতে পারে)
+            t != null && t.opener != null && tabs.contains(t.opener!!) && t.opener !== t -> { val o = t.opener!!; t.opener = null; if (t.site != null || t.busyUntil > System.currentTimeMillis()) select(o) else { closeTab(t); if (tabs.contains(o)) select(o) } }
+            // তা না থাকলে ক্রোমের মতো অ্যাপ ব্যাকগ্রাউন্ডে যায়; হোমে ফিরে যায় না, ট্যাবও বন্ধ হয় না
+            else -> moveTaskToBack(true)
         }
     }
 }
