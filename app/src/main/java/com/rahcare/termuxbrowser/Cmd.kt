@@ -168,8 +168,12 @@ if proot-distro login ubuntu --shared-tmp -- test -f /root/.cm_ok >/dev/null 2>&
 cat > "§T/cm_setup.sh" <<'SETUP'
 export DEBIAN_FRONTEND=noninteractive TZ=Asia/Dhaka LANG=C.UTF-8
 echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99cm-sandbox
-# আইকন-ক্যাশ বানানো proot-এ ফোনে ঘণ্টার পর ঘণ্টা আটকে থাকে ("Setting up ...icon-theme"); তাই ওই ধাপ বাদ রাখি (শুধু আইকন প্রথমবার একটু দেরিতে আঁকে)
-for f in /usr/sbin/update-icon-caches /usr/bin/gtk-update-icon-cache; do dpkg-divert --local --rename --add "§f" >/dev/null 2>&1; ln -sf /bin/true "§f"; done
+# আগের সংস্করণের রেখে-যাওয়া নকল ডাইভার্শন সরাই: update-icon-caches-এর নকলটাই gtk-update-icon-cache প্যাকেজের preinst ভেঙে দিত ("mismatch on divert-to")
+for f in /usr/sbin/update-icon-caches /usr/bin/gtk-update-icon-cache; do
+  if dpkg-divert --list "§f" 2>/dev/null | grep -q '^local diversion'; then [ -L "§f" ] && rm -f "§f"; dpkg-divert --local --rename --remove "§f" >/dev/null 2>&1; fi
+done
+# আইকন-ক্যাশ বানানো proot-এ ফোনে ঘণ্টার পর ঘণ্টা আটকে থাকে ("Setting up ...icon-theme"); তাই শুধু gtk-update-icon-cache বাইনারিটা নকল রাখি (update-icon-caches আসল থাকে; ওটার ডাইভার্শন প্যাকেজের নিজস্ব, ছোঁয়া চলবে না)
+f=/usr/bin/gtk-update-icon-cache; dpkg-divert --local --rename --add "§f" >/dev/null 2>&1 && ln -sf /bin/true "§f"
 heal() { rm -f /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock; dpkg --configure -a --force-confold >/tmp/cm_heal.log 2>&1; apt-get -f install -y -o Dpkg::Options::=--force-confold >>/tmp/cm_heal.log 2>&1; return 0; }
 aptins() { apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Dpkg::Options::=--force-confold "§@"; }
 echo '→ আগের আধাখেঁচড়া ইনস্টল থাকলে সারাচ্ছি'; heal
@@ -419,6 +423,11 @@ object Store {
             out.filter { it.id == "d17" || it.id == "d11" }.forEach { o -> defaults.firstOrNull { it.id == o.id }?.let { n -> o.script = n.script; o.title = n.title } }
             changed = true
         }
+        // v31: ডেস্কটপ ইনস্টলে update-icon-caches-এর নকল ডাইভার্শনের ভুল ঠিক (gtk-update-icon-cache বসত না) — ফোনে সংরক্ষিত পুরনো স্ক্রিপ্ট বদলাই
+        if (sp(c).getInt("ver", 1) < 31) {
+            out.filter { it.id == "d17" }.forEach { o -> defaults.firstOrNull { it.id == "d17" }?.let { n -> o.script = n.script } }
+            changed = true
+        }
         for (d in defaults) if (d.id !in seen && out.none { it.id == d.id }) { out.add(d.copy()); changed = true }
         if (changed) save(c, out)
         return out
@@ -427,7 +436,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 30)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 31)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 

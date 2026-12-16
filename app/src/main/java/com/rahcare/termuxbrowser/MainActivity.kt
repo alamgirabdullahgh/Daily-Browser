@@ -3385,10 +3385,12 @@ return R('idle',null)}catch(e){return 'err'}})()"""
     /** VNC পাসওয়ার্ড: ৮ অক্ষর (VNC-র সীমা), ওয়েব-টার্মিনালের পাসওয়ার্ড থেকেই; শুধু 127.0.0.1-এ চলে */
     private fun vncPw() = webPw().take(8)
     private fun vncUrl() = "http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true&password=${vncPw()}"
+    /** noVNC-র পাতা (৬০৮০) আর তার পেছনের VNC সার্ভার (৫৯০১) দুটোই সাড়া দিলে "চালু" — নইলে পাতা খুলে "connect failed" দেখাত */
     private fun vncUp(): Boolean = try {
         val c = java.net.URL("http://127.0.0.1:6080/vnc.html").openConnection() as java.net.HttpURLConnection
         c.connectTimeout = 500; c.readTimeout = 800
-        try { c.responseCode == 200 } finally { c.disconnect() }
+        val web = try { c.responseCode == 200 } finally { c.disconnect() }
+        web && java.net.Socket().use { s -> s.connect(java.net.InetSocketAddress("127.0.0.1", 5901), 500); true }
     } catch (_: Exception) { false }
     private fun openVncTab() {
         val ex = tabs.firstOrNull { it.url.startsWith("http://127.0.0.1:6080") }
