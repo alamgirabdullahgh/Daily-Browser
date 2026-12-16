@@ -3226,8 +3226,12 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         m.menu.add(0, 1, 0, "নতুন ট্যাব"); m.menu.add(0, 2, 0, "রিলোড"); m.menu.add(0, 20, 0, "বুকমার্ক"); m.menu.add(0, 21, 0, "বুকমার্ক তালিকা")
         m.menu.add(0, 23, 0, "পাতায় খুঁজুন"); m.menu.add(0, 24, 0, "শেয়ার"); m.menu.add(0, 26, 0, "পাতা সেভ (PDF)"); m.menu.add(0, 73, 0, "সাইটের তথ্য")
         if (cur?.web?.canGoForward() == true && m.items.none { it.itemId == 12 }) m.menu.add(0, 12, 1, "এগিয়ে যান")
+        m.menu.add(0, 91, 9, "🐙 GitHub…")
+        m.menu.add(0, 92, 9, "🛠 ডেভেলপার ও ডিবাগ…")
         m.setOnMenuItemClickListener {
             when (it.itemId) {
+                91 -> subMenu("GitHub", listOf(18, 13, 16, 40, 41, 42), m)
+                92 -> subMenu("ডেভেলপার ও ডিবাগ", listOf(71, 72, 60, 46, 14, 80, 81), m)
                 50 -> openAgentHub()
                 51 -> { val on = !agentAuto(); Store.prefs(this).edit().putBoolean("agent_auto", on).apply(); if (!on) autoEpoch++
                     Toast.makeText(this, if (on) "সারিতে কাজ এলে খোলা ওয়ার্কস্পেসের চ্যাটে নিজে থেকে পাঠানো হবে" else "স্বয়ংক্রিয় পাঠানো বন্ধ — কাজ হাতে পাঠাতে হবে", Toast.LENGTH_LONG).show() }
@@ -3296,6 +3300,15 @@ return R('idle',null)}catch(e){return 'err'}})()"""
             true
         }
         showMenuSheet(m, anchor)
+    }
+
+    /** মেনুর কম-ব্যবহৃত সারিগুলো একটা তালিকা-ডায়ালগে: বেছে নিলে আগের মতোই কাজ করে */
+    private fun subMenu(title: String, ids: List<Int>, m: SheetMenu) {
+        val its = ids.mapNotNull { id -> m.items.firstOrNull { it.itemId == id } }
+        if (its.isEmpty()) return
+        AlertDialog.Builder(this).setTitle(title)
+            .setItems(its.map { it.title }.toTypedArray()) { _, i -> m.click?.invoke(its[i]) }
+            .setNegativeButton("বন্ধ", null).show()
     }
 
     class MI(val itemId: Int, val title: String) { var isCheckable = false; var isChecked = false }
@@ -3384,13 +3397,12 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         es.add(ChromeUi.E.Sep)
         es.add(ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
         es.add(ChromeUi.E.Row(34, Cs.help, ChromeUi.HELP))
-        val icons = mapOf(82 to "🔴", 50 to "🤖", 51 to "📤", 18 to "🔗", 7 to "🧹", 60 to "G", 61 to "🔑", 62 to "👥", 63 to "✨")
+        val icons = mapOf(91 to "🐙", 92 to "🛠", 82 to "🔴", 50 to "🤖", 51 to "📤", 18 to "🔗", 7 to "🧹", 60 to "G", 61 to "🔑", 62 to "👥", 63 to "✨")
         val extra = listOf(
             "অটো-রেকর্ডার" to listOf(82),
             "এজেন্ট এবং ওয়ার্কস্পেস" to listOf(50, 51, 9, 11, 10),
-            "লগইন" to listOf(62, 61, 60),
-            "GitHub" to listOf(18, 13, 16, 40, 41, 42),
-            "অ্যাপ" to listOf(7))
+            "লগইন" to listOf(62, 61),
+            "আরও" to listOf(91, 92, 7))
         for ((name, ids) in extra) {
             val its = ids.mapNotNull { id -> m.items.firstOrNull { it.itemId == id } }
             if (its.isEmpty()) continue
