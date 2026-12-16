@@ -2983,7 +2983,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
         val hub = tabs.filter { it.url.startsWith(AGENT) }
         if (hub.isEmpty()) return
         val arr = org.json.JSONArray()
-        AgentBus.agentsIn(Sites.all(this).filter { !Sites.isReserve(this, it) }).forEach { id ->
+        AgentBus.agentsIn(Sites.all(this).filter { !Sites.isReserve(this, it) }).filter { !AgentBus.isMedia(it) }.forEach { id ->   // অডিও/ইমেজ/ভিডিও আলাদা এজেন্ট নয়: Gemini-র API-ই বানায়
             arr.put(org.json.JSONObject().put("id", id).put("label", AgentBus.label(id)).put("cat", AgentBus.groupOf(id)).put("catLabel", AgentBus.groupLabel(AgentBus.groupOf(id))).put("ver", Store.prefs(this).getString("agver_$id", "") ?: ""))
         }
         hub.forEach { it.web.evaluateJavascript("if(window.setAgents)setAgents($arr)", null) }

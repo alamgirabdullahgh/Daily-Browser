@@ -335,6 +335,9 @@ return 'started'}catch(x){return 'err'}})(${JSONObject.quote(email)},${JSONObjec
         return st.takeIf { it.isNotEmpty() }
     }
 
+    /** হাবে Gemini বাছা থাকলেও লেখায় Termux/টারমাক্স থাকলে কাজটা Gemini-র API এজেন্ট (Termux টুল সহ) করে */
+    fun mentionsTermux(text: String) = Regex("termux|টারমাক্স|টার্মাক্স|ডারমাক্স", RegexOption.IGNORE_CASE).containsMatchIn(text)
+
     /** ব্রাউজার নিজে যে কাজ করে (এজেন্ট/কোডিং-এজেন্টকে নয়) */
     fun isBrowserTask(c: Context, text: String): Boolean = parseLoginExisting(c, text) != null || parseGrab(c, text) != null || parseChat(c, text) != null
 
@@ -493,7 +496,7 @@ return 'started'}catch(x){return 'err'}})(${JSONObject.quote(email)},${JSONObjec
             if (text.isBlank()) continue
             // হাবে এজেন্ট বাছা (target) থাকলে কাজ ওই এজেন্টের নিজের ওয়ার্কস্পেসেই যাবে — Gemini রাউটার ছোঁবে না। ব্রাউজারের নিজের কাজ (লগইন/গ্র্যাব/চ্যাট) আগের মতোই
             val tg = o.optString("target")
-            if (tg.isNotEmpty() && tg != "browser" && !isBrowserTask(act, text)) continue
+            if (tg.isNotEmpty() && tg != "browser" && !(tg == "gemini" && mentionsTermux(text)) && !isBrowserTask(act, text)) continue
             val pr = AiAgent.prepare(act, text)
             jobs.add(Triple(id, pr.first, pr.first + pr.second))
         }

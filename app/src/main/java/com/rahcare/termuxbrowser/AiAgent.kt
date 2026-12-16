@@ -81,7 +81,8 @@ object AiAgent {
         "5b) CREATING many: if the user wants N new workspaces, call create_workspace ONCE with count=N (never loop N single calls), never pass a name, then call list_workspaces and compare the real number with N; if fewer exist, create the missing difference and report honestly. DELETING: when the user asks to delete/remove workspaces, use delete_workspaces (all=true for everything, only_site to filter) — you DO have this tool, never say you cannot. DESKTOP: set_desktop_mode toggles desktop-site for one workspace only. " +
         "6) Use hand_to_coding_agent ONLY when the user clearly wants a coding agent (Claude Code etc.) to do coding/repository work. " +
         "7) Final answer: short, in the user's language (Bengali stays Bengali), say exactly what you did and what is left. Ask a question only if it is truly impossible to continue. " +
-        "8) If the message starts with [ভয়েস] it was SPOKEN by voice and your answer will be read aloud: the speech recognizer may have small errors, so infer the intended meaning; reply in natural spoken sentences, no markdown, no lists, no emojis, no URLs, about 2 to 5 sentences unless the user asks for more detail. For greetings, small talk and general questions answer DIRECTLY without calling any tool (each tool call wastes the limited free quota)."
+        "8) If the message starts with [ভয়েস] it was SPOKEN by voice and your answer will be read aloud: the speech recognizer may have small errors, so infer the intended meaning; reply in natural spoken sentences, no markdown, no lists, no emojis, no URLs, about 2 to 5 sentences unless the user asks for more detail. For greetings, small talk and general questions answer DIRECTLY without calling any tool (each tool call wastes the limited free quota)." +
+        "9) TERMUX: you can run commands on the phone's Termux with termux_run (ONE non-interactive bash command per call, no TTY). Use it when the user says to do something in Termux or on the phone itself: files, storage, packages, installing a Linux distro with proot-distro, scripts. Read-only commands run at once; anything that changes, installs or deletes shows the user an approval dialog, so always pass a short 'why'. If the user denies, stop and tell them. Long commands (pkg install, proot-distro install): call termux_run, then termux_check repeatedly until status is no longer running, and report honestly if it failed (Android can kill long jobs with 'Killed'; then retry in smaller steps). NEVER read, print or send passwords, tokens, keys or login files. For duplicate-file cleanup: first only SCAN (hash files of the same size under /sdcard, never Android/data), then answer with the groups found and the space that would be saved and ask the user to confirm; only after an explicit yes MOVE the extra copies into /sdcard/.dd-trash (never rm), keeping one copy of each; empty the trash only if the user asks. If /sdcard is not readable, tell the user to open Termux and run termux-setup-storage once."
 
     private fun str(desc: String) = JSONObject().put("type", "string").put("description", desc)
     private fun fn(name: String, desc: String, props: JSONObject = JSONObject(), req: List<String> = emptyList()): JSONObject {
@@ -113,6 +114,10 @@ object AiAgent {
                 JSONObject().put("workspace", str(ref)).put("on", JSONObject().put("type", "boolean").put("description", "true = desktop, false = mobile")), listOf("workspace", "on")))
             .put(fn("saved_emails", "List emails whose passwords are saved in the app (passwords are never shown)."))
             .put(fn("wait", "Wait so that pages can load / logins can finish (max 25 seconds).", JSONObject().put("seconds", JSONObject().put("type", "integer").put("description", "1 to 25")), listOf("seconds")))
+            .put(fn("termux_run", "Run ONE shell command (bash -c, non-interactive, no TTY, working dir = Termux HOME) in the phone's Termux and return its output. Safe read-only commands run directly; anything that changes, installs or deletes asks the user to approve on screen. Never print secrets.",
+                JSONObject().put("command", str("the shell command; use -y style flags so nothing waits for input")).put("why", str("one short line telling the user why (shown in the approval dialog)")), listOf("command")))
+            .put(fn("termux_check", "Check the last termux_run: waits up to wait_seconds (1-25) for it to finish and returns its status and latest output. Use it for long commands.",
+                JSONObject().put("wait_seconds", JSONObject().put("type", "integer").put("description", "1 to 25")), emptyList()))
             .put(fn("hand_to_coding_agent", "Give the user's original request to the coding agent (Claude Code etc.) instead of doing it here."))
         return JSONArray().put(JSONObject().put("functionDeclarations", decl))
     }
@@ -230,6 +235,8 @@ object AiAgent {
                 Thread.sleep(sec * 1000L)
                 return JSONObject().put("waited", sec)
             }
+            "termux_run" -> return TermuxChat.run(act, args)
+            "termux_check" -> return TermuxChat.check(args)
             "hand_to_coding_agent" -> { handoff = true; return JSONObject().put("ok", true).put("note", "কাজটা কোডিং এজেন্টকে দেওয়া হবে; ব্যবহারকারীকে এক লাইনে জানাও") }
         }
         return JSONObject().put("error", "অজানা টুল: $name")
