@@ -154,6 +154,7 @@ for p in proot-distro curl; do ok §p || need="§need §p"; done
 if [ -z "§need" ]; then echo 'সব টুল আগেই আছে — বাদ'; else pkg install -y §need || { echo 'টুল ইনস্টল ব্যর্থ — আবার চাপলে এখান থেকেই শুরু হবে'; exit 1; }; fi
 command -v proot-distro >/dev/null 2>&1 || { echo 'proot-distro পাওয়া যায়নি'; exit 1; }
 echo '▸ ধাপ ৩/৬: উবুন্টু ইনস্টল (বড় ফাইল, ধীর নেটে সময় লাগবে)'
+if [ "§(cat §HOME/.cm_fail 2>/dev/null || echo 0)" -ge 2 ]; then echo 'পরপর দুইবার ব্যর্থ — উবুন্টু নতুন করে বসাচ্ছি'; proot-distro remove ubuntu >/dev/null 2>&1; rm -rf "§PREFIX/var/lib/proot-distro/installed-rootfs/ubuntu" "§PREFIX/var/lib/proot-distro/containers/ubuntu"; rm -f §HOME/.cm_fail; fi
 if proot-distro login ubuntu --shared-tmp -- test -x /bin/bash >/dev/null 2>&1; then echo 'উবুন্টু আগেই আছে — বাদ'; else
   echo 'অসম্পূর্ণ/আধা-নামা উবুন্টু থাকলে সরিয়ে আবার বসাচ্ছি (ডাউনলোড করা ফাইল ক্যাশে থাকলে আবার নামবে না)'
   proot-distro remove ubuntu >/dev/null 2>&1
@@ -169,24 +170,34 @@ export DEBIAN_FRONTEND=noninteractive TZ=Asia/Dhaka LANG=C.UTF-8
 echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99cm-sandbox
 # আইকন-ক্যাশ বানানো proot-এ ফোনে ঘণ্টার পর ঘণ্টা আটকে থাকে ("Setting up ...icon-theme"); তাই ওই ধাপ বাদ রাখি (শুধু আইকন প্রথমবার একটু দেরিতে আঁকে)
 for f in /usr/sbin/update-icon-caches /usr/bin/gtk-update-icon-cache; do dpkg-divert --local --rename --add "§f" >/dev/null 2>&1; ln -sf /bin/true "§f"; done
-dpkg --configure -a
-apt-get update || exit 1
-apt-get install -y --no-install-recommends xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-settings thunar xfce4-terminal dbus-x11 x11-xserver-utils adwaita-icon-theme fonts-noto-core nano curl || exit 1
+heal() { rm -f /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock; dpkg --configure -a --force-confold >/tmp/cm_heal.log 2>&1; apt-get -f install -y -o Dpkg::Options::=--force-confold >>/tmp/cm_heal.log 2>&1; return 0; }
+aptins() { apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Dpkg::Options::=--force-confold "§@"; }
+echo '→ আগের আধাখেঁচড়া ইনস্টল থাকলে সারাচ্ছি'; heal
+apt-get update -o Acquire::Retries=3 || { echo 'প্যাকেজ তালিকা আনা যায়নি — নেট দেখুন'; exit 1; }
+if ! aptins xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-settings thunar xfce4-terminal dbus-x11 x11-xserver-utils adwaita-icon-theme fonts-noto-core nano curl; then
+  echo '→ ব্যর্থ হয়েছে — সারিয়ে আবার চেষ্টা'; heal; apt-get clean; apt-get update >/dev/null 2>&1
+  aptins xfce4-session xfwm4 xfce4-panel xfdesktop4 xfce4-settings thunar xfce4-terminal dbus-x11 x11-xserver-utils adwaita-icon-theme fonts-noto-core nano curl || { echo '--- শেষ ত্রুটি ---'; tail -15 /tmp/cm_heal.log; exit 1; }
+fi
 touch /root/.cm_ok
 SETUP
-  proot-distro login ubuntu --shared-tmp -- bash /tmp/cm_setup.sh || { echo 'ডেস্কটপ ইনস্টল ব্যর্থ — আবার চাপলে বাকিটা থেকেই শুরু হবে'; exit 1; }
+  proot-distro login ubuntu --shared-tmp -- bash /tmp/cm_setup.sh || { echo §(( §(cat §HOME/.cm_fail 2>/dev/null || echo 0) + 1 )) > §HOME/.cm_fail; echo 'ডেস্কটপ ইনস্টল ব্যর্থ — আবার চাপলে বাকিটা থেকেই শুরু হবে (দুইবার ব্যর্থ হলে উবুন্টু নিজে নতুন করে বসবে)'; exit 1; }; rm -f §HOME/.cm_fail
 fi
 echo '▸ ধাপ ৫/৬: VNC সার্ভার ও noVNC (ব্রাউজারে পর্দা দেখানোর টুল)'
 if proot-distro login ubuntu --shared-tmp -- test -f /root/.cm_vnc_ok >/dev/null 2>&1; then echo 'VNC আগেই বসানো — বাদ'; else
 cat > "§T/cm_vnc.sh" <<'SETUP'
 export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
-dpkg --configure -a
-apt-get update || exit 1
-apt-get install -y --no-install-recommends tigervnc-standalone-server tigervnc-common x11-xkb-utils xkb-data novnc websockify || exit 1
+heal() { rm -f /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock; dpkg --configure -a --force-confold >/tmp/cm_heal.log 2>&1; apt-get -f install -y -o Dpkg::Options::=--force-confold >>/tmp/cm_heal.log 2>&1; return 0; }
+aptins() { apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Dpkg::Options::=--force-confold "§@"; }
+heal
+apt-get update -o Acquire::Retries=3 || { echo 'প্যাকেজ তালিকা আনা যায়নি — নেট দেখুন'; exit 1; }
+if ! aptins tigervnc-standalone-server tigervnc-common x11-xkb-utils xkb-data novnc websockify; then
+  echo '→ ব্যর্থ হয়েছে — সারিয়ে আবার চেষ্টা'; heal; apt-get clean; apt-get update >/dev/null 2>&1
+  aptins tigervnc-standalone-server tigervnc-common x11-xkb-utils xkb-data novnc websockify || { echo '--- শেষ ত্রুটি ---'; tail -15 /tmp/cm_heal.log; exit 1; }
+fi
 command -v Xtigervnc >/dev/null 2>&1 && command -v websockify >/dev/null 2>&1 && [ -f /usr/share/novnc/vnc.html ] || { echo 'VNC টুল ঠিকমতো বসেনি'; exit 1; }
 touch /root/.cm_vnc_ok
 SETUP
-  proot-distro login ubuntu --shared-tmp -- bash /tmp/cm_vnc.sh || { echo 'VNC ইনস্টল ব্যর্থ — আবার চাপলে বাকিটা থেকেই শুরু হবে'; exit 1; }
+  proot-distro login ubuntu --shared-tmp -- bash /tmp/cm_vnc.sh || { echo §(( §(cat §HOME/.cm_fail 2>/dev/null || echo 0) + 1 )) > §HOME/.cm_fail; echo 'VNC ইনস্টল ব্যর্থ — আবার চাপলে বাকিটা থেকেই শুরু হবে (দুইবার ব্যর্থ হলে উবুন্টু নিজে নতুন করে বসবে)'; exit 1; }; rm -f §HOME/.cm_fail
 fi
 echo '▸ ধাপ ৬/৬: উবুন্টু ডেস্কটপ চালু (VNC)'
 pkill -x proot 2>/dev/null; pkill -x Xtigervnc 2>/dev/null; pkill -f websockify 2>/dev/null; sleep 1
