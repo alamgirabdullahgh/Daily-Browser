@@ -51,7 +51,6 @@ object Updater {
     }
     /** নিশ্চিত করার পর্দা ব্যাকগ্রাউন্ড থেকে খোলা যায় না, তাই নোটিফিকেশনে চাপলে খোলে */
     fun confirmNotice(c: Context, ui: Intent) {
-        try { InstallClicker.instance?.startActivity(Intent(ui).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
         try {
             val nm = c.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel("update_q", "Daily Browser আপডেট", NotificationManager.IMPORTANCE_LOW))
@@ -117,7 +116,6 @@ object Updater {
             val pi = PendingIntent.getBroadcast(c, id, Intent(c, UpdateReceiver::class.java).putExtra("silent", silent),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
             markSilent(c, silent)
-            ClickGate.open(c) // নিশ্চিত-পর্দা এলে InstallClicker নিজে "Install" চাপবে (শুধু এই অ্যাপের নাম থাকলে)
             Reopen.arm(c)     // আপডেটের পর অ্যাপ আবার খুলতে হবে (অন্য অ্যাপ ইনস্টল হলে MY_PACKAGE_REPLACED আসে না, তাই ক্ষতি নেই)
             s.commit(pi.intentSender); null
         } catch (e: Exception) {
@@ -137,7 +135,6 @@ class UpdateReceiver : BroadcastReceiver() {
                 Updater.markPending(c)
                 if (i.getBooleanExtra("silent", false)) Updater.noteSilentFail(c)
                 if (ui != null) {
-                    ClickGate.learn(c, ui)
                     ui.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     if (Updater.fg) { try { c.startActivity(ui) } catch (_: Exception) { Updater.confirmNotice(c, ui) } }
                     else Updater.confirmNotice(c, ui)

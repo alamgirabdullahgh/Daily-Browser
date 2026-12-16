@@ -170,7 +170,6 @@ object AutoUpdate {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             )
             sp(c).edit().putBoolean("inst_silent", silent).putBoolean("inst_pending", false).apply()
-            ClickGate.open(c) // নিশ্চিত-পর্দা এলে InstallClicker নিজে "Install" চাপবে (সার্ভিস চালু থাকলে)
             Reopen.arm(c)     // আপডেটের পর অ্যাপ আবার খুলতে হবে
             s.commit(pi.intentSender)
         } catch (e: Exception) {
@@ -209,8 +208,6 @@ object AutoUpdate {
 
     // নিশ্চিত করার পর্দা ব্যাকগ্রাউন্ড থেকে খোলা যায় না, তাই নোটিফিকেশনে চাপলে খোলে
     fun confirmNotice(c: Context, ui: Intent) {
-        // InstallClicker চালু থাকলে তার মাধ্যমে নিশ্চিত-পর্দা সরাসরি খুলি; সে-ই "Install" চেপে দেবে। নোটিফিকেশন শুধু নিরাপত্তা-জাল (শব্দহীন)
-        try { InstallClicker.instance?.startActivity(Intent(ui).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) {}
         try {
             val pi = PendingIntent.getActivity(c, 22, ui, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             nm(c).notify(22, Notification.Builder(c, "autoupd_q")
@@ -251,7 +248,6 @@ class AutoUpdateResult : BroadcastReceiver() {
                 val ui = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                 if (i.getBooleanExtra("silent", false)) AutoUpdate.noteSilentFail(c) else AutoUpdate.markPending(c)
                 if (ui != null) {
-                    ClickGate.learn(c, ui)
                     ui.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     if (AutoUpdate.fg) {
                         try { c.startActivity(ui) } catch (e: Exception) { AutoUpdate.confirmNotice(c, ui) }
