@@ -187,18 +187,18 @@ SETUP
   proot-distro login ubuntu --shared-tmp -- bash /tmp/cm_setup.sh || { echo §(( §(cat §HOME/.cm_fail 2>/dev/null || echo 0) + 1 )) > §HOME/.cm_fail; echo 'ডেস্কটপ ইনস্টল ব্যর্থ — আবার চাপলে বাকিটা থেকেই শুরু হবে (দুইবার ব্যর্থ হলে উবুন্টু নিজে নতুন করে বসবে)'; exit 1; }; rm -f §HOME/.cm_fail
 fi
 echo '▸ ধাপ ৫/৬: VNC সার্ভার ও noVNC (ব্রাউজারে পর্দা দেখানোর টুল)'
-if proot-distro login ubuntu --shared-tmp -- test -f /root/.cm_vnc_ok >/dev/null 2>&1; then echo 'VNC আগেই বসানো — বাদ'; else
+if proot-distro login ubuntu --shared-tmp -- bash -c 'test -f /root/.cm_vnc_ok && command -v vncpasswd' >/dev/null 2>&1; then echo 'VNC আগেই বসানো — বাদ'; else
 cat > "§T/cm_vnc.sh" <<'SETUP'
 export DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 heal() { rm -f /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock; dpkg --configure -a --force-confold >/tmp/cm_heal.log 2>&1; apt-get -f install -y -o Dpkg::Options::=--force-confold >>/tmp/cm_heal.log 2>&1; return 0; }
 aptins() { apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Dpkg::Options::=--force-confold "§@"; }
 heal
 apt-get update -o Acquire::Retries=3 || { echo 'প্যাকেজ তালিকা আনা যায়নি — নেট দেখুন'; exit 1; }
-if ! aptins tigervnc-standalone-server tigervnc-common x11-xkb-utils xkb-data novnc websockify; then
+if ! aptins tigervnc-standalone-server tigervnc-common tigervnc-tools x11-xkb-utils xkb-data novnc websockify; then
   echo '→ ব্যর্থ হয়েছে — সারিয়ে আবার চেষ্টা'; heal; apt-get clean; apt-get update >/dev/null 2>&1
-  aptins tigervnc-standalone-server tigervnc-common x11-xkb-utils xkb-data novnc websockify || { echo '--- শেষ ত্রুটি ---'; tail -15 /tmp/cm_heal.log; exit 1; }
+  aptins tigervnc-standalone-server tigervnc-common tigervnc-tools x11-xkb-utils xkb-data novnc websockify || { echo '--- শেষ ত্রুটি ---'; tail -15 /tmp/cm_heal.log; exit 1; }
 fi
-command -v Xtigervnc >/dev/null 2>&1 && command -v websockify >/dev/null 2>&1 && [ -f /usr/share/novnc/vnc.html ] || { echo 'VNC টুল ঠিকমতো বসেনি'; exit 1; }
+command -v Xtigervnc >/dev/null 2>&1 && command -v vncpasswd >/dev/null 2>&1 && command -v websockify >/dev/null 2>&1 && [ -f /usr/share/novnc/vnc.html ] || { echo 'VNC টুল ঠিকমতো বসেনি'; exit 1; }
 touch /root/.cm_vnc_ok
 SETUP
   proot-distro login ubuntu --shared-tmp -- bash /tmp/cm_vnc.sh || { echo §(( §(cat §HOME/.cm_fail 2>/dev/null || echo 0) + 1 )) > §HOME/.cm_fail; echo 'VNC ইনস্টল ব্যর্থ — আবার চাপলে বাকিটা থেকেই শুরু হবে (দুইবার ব্যর্থ হলে উবুন্টু নিজে নতুন করে বসবে)'; exit 1; }; rm -f §HOME/.cm_fail
@@ -216,7 +216,10 @@ DISPLAY=:1 dbus-launch --exit-with-session startxfce4 >/tmp/cm_xfce.log 2>&1 &
 exec websockify --web /usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901
 SETUP
 ( for i in §(seq 1 90); do curl -fs --max-time 2 -o /dev/null http://127.0.0.1:6080/vnc.html && break; sleep 1; done; echo 'ডেস্কটপ সার্ভার চালু — ডেইলি ব্রাউজারের ট্যাবে খুলছে'; am start --user 0 -n com.rahcare.termuxbrowser/com.rahcare.termuxbrowser.MainActivity >/dev/null 2>&1 ) &
-exec proot-distro login ubuntu --shared-tmp -- env VNCPW=@@VNCPW@@ bash /tmp/cm_run.sh""".replace('§', '$')
+proot-distro login ubuntu --shared-tmp -- env VNCPW=@@VNCPW@@ bash /tmp/cm_run.sh
+rc=§?
+if [ §rc = 137 ]; then echo 'অ্যান্ড্রয়েড ডেস্কটপটা জোর করে বন্ধ করেছে (signal 9)।'; echo 'সেটিংস → ডেভেলপার অপশন → "Disable child process restrictions" চালু করে আবার চাপুন।'; fi
+exit §rc""".replace('§', '$')
 
 /** ধাপভিত্তিক ডিফল্ট স্ক্রিপ্ট: "▸ " দিয়ে শুরু লাইন = একটি ধাপের শিরোনাম (কাজের ট্যাবে হেডিং হয়ে দেখায়) */
 val D3 = pre() + "echo '▸ Python ইনস্টল'\npkg install -y python || exit 1\necho '▸ সংস্করণ যাচাই'\npython --version && pip --version"
@@ -433,6 +436,11 @@ object Store {
             out.filter { it.id == "d17" || it.id == "d11" }.forEach { o -> defaults.firstOrNull { it.id == o.id }?.let { n -> o.script = n.script } }
             changed = true
         }
+        // v33: vncpasswd আলাদা প্যাকেজে (tigervnc-tools) — ফোনের পুরনো স্ক্রিপ্ট বদলাই
+        if (sp(c).getInt("ver", 1) < 33) {
+            out.filter { it.id == "d17" }.forEach { o -> defaults.firstOrNull { it.id == "d17" }?.let { n -> o.script = n.script } }
+            changed = true
+        }
         for (d in defaults) if (d.id !in seen && out.none { it.id == d.id }) { out.add(d.copy()); changed = true }
         if (changed) save(c, out)
         return out
@@ -441,7 +449,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 32)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 33)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 
