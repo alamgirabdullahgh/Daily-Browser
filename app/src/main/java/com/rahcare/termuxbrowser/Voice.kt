@@ -198,8 +198,46 @@ object Voice {
         }
     }
 
+    // ───────── "খালি ফোল্ডার মুছো" — মডেল ছাড়াই সরাসরি Termux-এ চালিয়ে আসল ফলাফল জানায় ─────────
+    private val EMPTY_ASK = Regex("খালি[^।]*(ফোল্ডার|ডিরেক্টরি|directory|folder)|(ফোল্ডার|ডিরেক্টরি|directory|folder)[^।]*খালি", RegexOption.IGNORE_CASE)
+    private val DEL_ASK = Regex("মুছ|ডিলিট|delete|পরিষ্কার|সরিয়ে|ফেল|clean|remove", RegexOption.IGNORE_CASE)
+
+    private fun runEmptyDirs(act: Activity, text: String, cb: (String, String, String) -> Unit) {
+        Thread {
+            val target = if (Regex("termux|টার্মাক্স", RegexOption.IGNORE_CASE).containsMatchIn(text)) "\$HOME" else "/sdcard"
+            val names = ArrayList<String>(); var total = 0; var msg: String? = null
+            fun runOnce(first: Boolean): String? {   // আউটপুট, ব্যর্থ হলে null (msg-এ কারণ)
+                val cmd = (if (first) "cat > ~/cleanempty.sh <<'EOF'\n" + AiAgent.EMPTY_SH + "\nEOF\n" else "") +
+                    "ls $target/ >/dev/null 2>&1 || { echo NOACCESS; exit 3; }\nbash ~/cleanempty.sh $target"
+                var r = TermuxChat.run(act, org.json.JSONObject().put("command", cmd).put("why", "খালি ফোল্ডার মোছা"))
+                var guard = 0
+                while (r.optString("status") == "running" && guard++ < 18) r = TermuxChat.check(org.json.JSONObject().put("wait_seconds", 20))
+                if (r.has("error") || r.optBoolean("blocked")) { msg = "Termux-এ চালাতে পারিনি: " + r.optString("error", r.optString("note")); return null }
+                val out = r.optString("output")
+                if (out.contains("NOACCESS")) { msg = "Termux ফোনের ফাইলে ঢুকতে পারছে না। Termux খুলে `termux-setup-storage` চালান, \"Allow\" দিন, তারপর আবার বলুন।"; return null }
+                if (r.optString("status") != "ok" && !Regex("deleted: \\d+").containsMatchIn(out)) { msg = "কাজ শেষ হয়নি (" + r.optString("status") + "): " + out.takeLast(300); return null }
+                return out
+            }
+            var pass = 0
+            while (pass++ < 3) {
+                val out = runOnce(pass == 1) ?: break
+                val n = Regex("deleted: (\\d+)").find(out)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                out.lines().filter { it.startsWith("/") }.forEach { names.add(it.trim()) }
+                total += n
+                if (n == 0) break
+            }
+            val body = msg ?: when {
+                total == 0 -> "পুরো গাছ খুঁজে দেখলাম ($target): কোনো খালি ফোল্ডার নেই। (আসল চালানো হয়েছে, শূন্য পেয়েছি।)"
+                else -> "$total টি খালি ফোল্ডার মুছেছি ($target):\n" + names.take(15).joinToString("\n") { "• " + it.removePrefix("$target/").removePrefix(target) } +
+                    (if (names.size > 15) "\n…আরও ${names.size - 15} টি" else "") + "\nশেষে আবার যাচাই করেছি, আর খালি ফোল্ডার নেই। পুরো তালিকা: /sdcard/.empty-deleted.txt\nসিস্টেমের ডিফল্ট ফোল্ডার (Music, Ringtones, Pictures…) Android পরে আবার বানিয়ে ফেলতে পারে।"
+            }
+            act.runOnUiThread { cb("termux", "answer", body) }
+        }.start()
+    }
+
     /** প্রশ্ন → উত্তর (callback: মোড, ধরন answer|handoff|ai_err, লেখা), মূল থ্রেডে ফেরে */
     fun askCore(act: Activity, text: String, cb: (String, String, String) -> Unit) {
+        if (EMPTY_ASK.containsMatchIn(text) && DEL_ASK.containsMatchIn(text)) { runEmptyDirs(act, text, cb); return }
         Macro.command(act, text)?.let { r -> cb("offline", "answer", r); return }
         Thread {
             var type = "answer"; var body = ""; var mode = "online"

@@ -70,7 +70,7 @@ object AiAgent {
 
     // ───────── Gemini-র নির্দেশ ও টুল ─────────
     /** খালি ফোল্ডার মোছার স্ক্রিপ্ট: পুরো গাছ ধরে দেখে; শুধু .nomedia/থাম্বনেইল/ট্র্যাশ থাকলেও "খালি" ধরে */
-    private const val EMPTY_SH = """D="${'$'}{1:-/sdcard}"; D="${'$'}{D%/}/"
+    const val EMPTY_SH = """D="${'$'}{1:-/sdcard}"; D="${'$'}{D%/}/"
 LIST=/sdcard/.empty-deleted.txt; : > "${'$'}LIST"
 find "${'$'}D" -mindepth 1 -depth -type d -not -path '*/Android' -not -path '*/Android/*' -not -path '*/.*' | while IFS= read -r d; do
   [ -d "${'$'}d" ] || continue
