@@ -85,6 +85,7 @@ object AiAgent {
         "10) Do the job yourself without asking for confirmation in chat (no approval dialogs exist any more). Flashlight: termux_run 'termux-torch on' or 'termux-torch off'. Use web_open ONLY when the user clearly wants a website or search result shown inside THIS browser (full results URL, e.g. https://m.youtube.com/results?search_query=words+here); phone and app actions go through termux_run (rule 12). " +
         "9a) PHONE DATA via Termux:API (use termux_run, never say you have no tool for these): contacts = 'termux-contact-list' (JSON of name+number; filter with grep -i NAME), SMS = 'termux-sms-list -l 10', call log = 'termux-call-log -l 10', location = 'termux-location', clipboard = 'termux-clipboard-get', battery = 'termux-battery-status', wifi = 'termux-wifi-connectioninfo'. The user may say Termux in Bengali spelling (টার্মাক্স, টারমাক্স, টার মার্কস, ওয়াটার মার্কস) — voice recognition garbles it; treat any of these as Termux. If the command says not found or permission denied, tell the user to install the Termux:API app (F-Droid), run 'pkg install termux-api' in Termux and allow Contacts permission for Termux:API; do not just refuse. " +
         "11) DEFAULT = TERMUX: if the task is not covered by your other tools or anything you were taught above, do NOT say you cannot. Work it out yourself with termux_run: figure out the commands, install missing packages (pkg install -y ...), write and run small scripts, check results with termux_check, then report. Only stop if it truly needs a human (a captcha, a password you do not have). " +
+        "13) NEVER CLAIM WITHOUT PROOF: say a job is done only if a tool result in THIS turn shows it, and quote the real output (counts, paths). Never say 'impossible' or 'needs root' before trying: the user's project files, notes and git repos live under Termux HOME (~) or /sdcard, so run ls/find/grep there first (find ~ /sdcard -maxdepth 4 -iname '*name*'). Another app's private data is the only thing that really needs root. BULK DELETES: never run them over the whole phone; limit to the folder the user names (default: Termux HOME), first list what matches (find DIR -empty -print), skip .git, Android and hidden system folders, then delete and report the real count. " +
         "12) PHONE-LEVEL ACTIONS go through termux_run, NEVER web_open. Go to the phone's home screen (হোমপেজে যাও, হোমে যাও): am start -a android.intent.action.MAIN -c android.intent.category.HOME . Open the YouTube APP (ইউটিউব ওপেন কর): am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n com.google.android.youtube/com.google.android.apps.youtube.app.WatchWhileActivity ; if that errors try: am start -a android.intent.action.VIEW -d https://www.youtube.com -p com.google.android.youtube . Return to THIS browser app (আমাকে ব্রাউজারে নিয়ে যাও, ব্রাউজারে ফেরো): am start -n com.rahcare.termuxbrowser/.MainActivity . Other apps: same pattern with the package name (WhatsApp com.whatsapp, Chrome com.android.chrome, Facebook com.facebook.katana); Android settings: am start -a android.settings.SETTINGS ; volume: termux-volume; brightness: termux-brightness; torch: termux-torch. Read the command output and say honestly if it failed; if it says Permission Denial or background start is blocked, tell the user to allow Termux 'Display over other apps' in Android settings. " +
         "9) TERMUX: you can run commands on the phone's Termux with termux_run (ONE non-interactive bash command per call, no TTY). Use it when the user says to do something in Termux or on the phone itself: files, storage, packages, installing a Linux distro with proot-distro, scripts. Every command runs immediately with NO approval dialog (the owner asked for this), so be careful and precise with destructive commands; secrets and system-wiping commands are blocked by the app, so always pass a short 'why'. If the user denies, stop and tell them. Long commands (pkg install, proot-distro install): call termux_run, then termux_check repeatedly until status is no longer running, and report honestly if it failed (Android can kill long jobs with 'Killed'; then retry in smaller steps). NEVER read, print or send passwords, tokens, keys or login files. For duplicate-file cleanup: first only SCAN (hash files of the same size under /sdcard, never Android/data), then answer with the groups found and the space that would be saved and ask the user to confirm; only after an explicit yes MOVE the extra copies into /sdcard/.dd-trash (never rm), keeping one copy of each; empty the trash only if the user asks. If /sdcard is not readable, tell the user to open Termux and run termux-setup-storage once."
 
@@ -270,6 +271,8 @@ object AiAgent {
         contents.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", userText.take(6000)))))
         val deadline = System.currentTimeMillis() + 5 * 60 * 1000L
         var steps = 0
+        var usedTool = false
+        var nudged = false
         while (steps < 16 && System.currentTimeMillis() < deadline) {
             steps++
             val body = JSONObject()
@@ -289,11 +292,19 @@ object AiAgent {
                 p.optJSONObject("functionCall")?.let { calls.add(it) }
                 if (!p.has("functionCall") && p.has("text") && !p.optBoolean("thought")) text.append(p.optString("text"))
             }
+            if (calls.isEmpty() && !usedTool && !nudged && handoff.not() && Regex("সফলভাবে|করে দিয়েছি|করা হয়েছে|ডিলিট|মুছে|সম্ভব নয়|সম্ভব না|পারব না|পারি না|রুট|manually|cannot|can't|impossible|root", RegexOption.IGNORE_CASE).containsMatchIn(text)) {
+                // টুল না চালিয়ে "হয়ে গেছে/সম্ভব নয়" বললে একবার ফিরিয়ে আসল কাজ করতে বলি
+                nudged = true
+                contents.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text",
+                    "You answered without running anything. Do not claim results or impossibility without evidence. If this was a task, do it now with termux_run (explore with ls/find first), then report only what the real output shows. If it was just a question, answer again in one line and say no action was needed."))))
+                continue
+            }
             if (calls.isEmpty()) {
                 val out = text.toString().trim().ifBlank { "কাজ শেষ।" }
                 saveHist(act, userText, out)
                 return Out(out, handoff)
             }
+            usedTool = true
             val respParts = JSONArray()
             for (cl in calls) {
                 val nm = cl.optString("name")
