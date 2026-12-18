@@ -36,7 +36,7 @@ class BlobBridge(private val ctx: Context, private val onMain: (() -> Unit) -> U
     private class Job(val tmp: File, val out: FileOutputStream, var name: String, val born: Long) { var bytes = 0L }
 
     private val jobs = ConcurrentHashMap<String, Job>()
-    private val maxBytes = 200L * 1024 * 1024
+    private val maxBytes = 200_000_000L
 
     // ---------- অ্যাপের ভেতর থেকে ডাকা (JS থেকে নয়) ----------
 

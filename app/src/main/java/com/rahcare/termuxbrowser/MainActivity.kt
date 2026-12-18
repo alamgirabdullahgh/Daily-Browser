@@ -456,7 +456,7 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw Exception("empty")
-                if (bytes.size > 12 * 1024 * 1024) { runOnUiThread { Toast.makeText(this, "ছবিটা অনেক বড় (১২ MB-র বেশি)", Toast.LENGTH_LONG).show() }; return@Thread }
+                if (bytes.size > 12_000_000) { runOnUiThread { Toast.makeText(this, "ছবিটা অনেক বড় (১২ MB-র বেশি)", Toast.LENGTH_LONG).show() }; return@Thread }
                 val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                 val ext = mime.substringAfter('/').substringBefore('+').ifBlank { "png" }
                 val js = Sites.pasteImageJs(b64, mime, "image.$ext")
