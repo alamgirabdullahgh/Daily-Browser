@@ -18,7 +18,7 @@ object Home {
     /** হোম পেজের কাজের তালিকা: প্রতিটিতে চাপলে সেই কাজের ট্যাব খোলে */
     fun jobsHtml(): String {
         if (Jobs.list.isEmpty()) return "<div class=empty>এখনো কিছু চালানো হয়নি।</div>"
-        val more = if (Jobs.list.size > 10) "<p class=m>…আরও ${Jobs.list.size - 10}টি পুরনো কাজ আছে (ওপরের 🗑 দিয়ে শেষ হওয়াগুলো মুছুন)</p>" else ""
+        val more = if (Jobs.list.size > 10) "<p class=m>…আরও ${Jobs.list.size - 10}টি পুরনো কাজ আছে (“শেষ হওয়াগুলো মুছুন” চাপুন)</p>" else ""
         return Jobs.list.asReversed().take(10).joinToString("") { j ->
             val dot = when (j.status) { "running" -> "#f59e0b"; "ok" -> "#16a34a"; "stopped" -> "#6b7280"; else -> "#dc2626" }
             val bar = when {
@@ -32,7 +32,7 @@ object Home {
             "<div class=jw><a class='job${if (j.status == "running") " r" else ""}' href='termux://job/${j.key}'><b><span class=dot style='background:$dot'></span>${esc(j.title)}</b> " +
                 "<span class=m>${mark(j)} · ${j.elapsed()} সেকেন্ড${if (j.status == "running" && j.stepCount() > 0) " · ধাপ ${j.stepCount()}/${maxOf(j.total, j.stepCount())}" else ""}</span>$bar" +
                 (if (last.isNotBlank()) "<div class=ll>${esc(last)}</div>" else "") + "</a>" +
-                (if (j.status == "running") "<a class=kl href='termux://kill/${j.key}'>⏹ থামান</a>" else "") + "</div>"
+                (if (j.status == "running") "<a class=kl href='termux://kill/${j.key}'>থামান</a>" else "") + "</div>"
         } + more
     }
 
@@ -113,6 +113,11 @@ setInterval(function(){if(S.s==='running')tick()},1000);
 draw();
 </script></body></html>"""
 
+    private fun icon(p: String): String {
+        val vp = if (p.contains('|')) p.substringBefore('|').removeSuffix("e") else "24"
+        return "<svg class=i viewBox='0 0 $vp $vp'><path d='${p.substringAfter('|')}'/></svg>"
+    }
+
     private fun mono(s: String): String = if (s.isBlank()) "•" else esc(String(Character.toChars(s.trim().codePointAt(0))).uppercase())
 
     /** ওয়ার্কস্পেসের নাম জিমেইল হলে শেষের @gmail.com বাদ দিয়ে দেখায় (অন্য ডোমেইনের ইমেইল পুরোটাই) */
@@ -126,11 +131,11 @@ draw();
         val sites = sites0.filter { it !== rsv }
         val cards = cmds.joinToString("") { d ->
             "<div class=card><a class=run href='termux://run/${d.id}'><span class=mo>${mono(d.title)}</span><span class=nm>${esc(d.title)}</span></a>" +
-                "<a class=ed href='termux://edit/${d.id}'>✎</a></div>"
+                "<a class=ed href='termux://edit/${d.id}'>${icon(CrIcons.EDIT)}</a></div>"
         }
         fun siteCard(s: Site) =
             "<div class=card><a class=run href='termux://site/${s.id}'><span class='mo w'>${mono(shortName(s.name))}</span><span class=nm>${esc(shortName(s.name))}</span></a>" +
-                "<a class=ed href='termux://siteedit/${s.id}'>✎</a></div>"
+                "<a class=ed href='termux://siteedit/${s.id}'>${icon(CrIcons.EDIT)}</a></div>"
         // ওয়ার্কস্পেস বড় ক্যাটাগরিতে (কোডিং/অডিও/ইমেজ/ভিডিও এজেন্ট), প্রতিটা ক্লিকে খোলে (<details>); ভেতরে এজেন্ট অনুযায়ী উপ-হেডিং (Claude/Gemini/Grok)
         val siteSection = if (sites.isEmpty()) "<h2>ওয়ার্কস্পেস</h2><div class=empty>এখনো কোনো ওয়ার্কস্পেস নেই। যেকোনো সাইট খুলে মেনু › ওয়ার্কস্পেস থেকে যোগ করুন, বা নিচের বোতামে ঠিকানা দিন।</div>" else {
             val b = StringBuilder()
@@ -150,8 +155,8 @@ draw();
             if (rest.isNotEmpty()) b.append("<details class=cat open><summary>${if (rest.size == sites.size) "ওয়ার্কস্পেস" else "অন্যান্য ওয়ার্কস্পেস"}<span class=m>${rest.size}</span></summary><div class=g>${rest.joinToString("") { siteCard(it) }}</div></details>")
             b.toString()
         }
-        val rsvRow = if (rsv == null) "" else "<div class=rsv><a class=run href='termux://site/${rsv.id}'><span class='mo w'>R</span><span class=nm>Reserve</span><span class=m>অটো-ক্লিক মেরামত</span></a><a class=ed href='termux://siteedit/${rsv.id}'>✎</a></div>"
-        val setupBtn = "<a class=add href='termux://setup'>⚡ এক চাপে সেটআপ</a>"
+        val rsvRow = if (rsv == null) "" else "<div class=rsv><a class=run href='termux://site/${rsv.id}'><span class='mo w'>R</span><span class=nm>Reserve</span><span class=m>অটো-ক্লিক মেরামত</span></a><a class=ed href='termux://siteedit/${rsv.id}'>${icon(CrIcons.EDIT)}</a></div>"
+        val setupBtn = "<a class=add href='termux://setup'>এক চাপে সেটআপ</a>"
         val bm = Bookmarks.all(c).take(12)
         val bmSection = if (bm.isEmpty()) "" else "<h2>বুকমার্ক</h2><div class=g>" + bm.joinToString("") { b ->
             "<div class=card><a class=run href=\"${esc(b.second)}\"><span class='mo b'>${mono(b.first)}</span><span class=nm>${esc(b.first.take(30))}</span></a></div>" } + "</div>"
@@ -167,7 +172,7 @@ draw();
         val tilesHtml = tileAll.take(7).joinToString("") { t ->
             // ওয়েবসাইটের টাইলে সাইটের লোগো (না পেলে অক্ষরটাই থাকে); ওয়ার্কস্পেসে অক্ষরই থাকে, নইলে সব claude.ai একরকম দেখাত
             val host = if (t.second.startsWith("https://")) t.second.removePrefix("https://").substringBefore('/') else ""
-            val logo = if (host.isEmpty()) "" else "<img alt='' src=\"https://$host/favicon.ico\" onerror='this.remove()'>"
+            val logo = if (host.isEmpty()) "" else "<img alt='' src=\"${Fav.dataUri(c, host) ?: "https://$host/favicon.ico"}\" onerror='this.remove()'>"
             "<a class=sc href=\"${t.second}\"><span class=ci>${mono(t.first)}$logo</span><span class=lb>${esc(t.first.take(18))}</span></a>"
         }
         return """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
@@ -219,6 +224,7 @@ details.cat h3 .m{margin-left:6px}
 .clr{font-size:12px;font-weight:500;color:#dc2626;text-decoration:none}
 @keyframes mv{0%{margin-left:-30%}100%{margin-left:100%}}
 .ll{color:var(--mu);font:11.5px ui-monospace,monospace;margin-top:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px}
+.i{width:18px;height:18px;fill:currentColor;flex:none}
 .empty{background:var(--card);border-radius:16px;padding:14px;color:var(--mu);font-size:13px;margin-bottom:10px;line-height:1.5}
 </style></head><body>
 <div class=logo>Daily Browser</div>
@@ -228,8 +234,8 @@ details.cat h3 .m{margin-left:6px}
 <div class=dh><span>আপনার কাজ</span></div>
 <div class=stats><div class=stat><b>${sites.size}</b>ওয়ার্কস্পেস</div><div class=stat><b>${cmds.size}</b>কমান্ড</div><div class=stat><b>${Jobs.list.count { it.status == "running" }}</b>চলছে</div></div>
 $warn
-$rsvRow$siteSection<a class=add href='termux://siteedit/new'>＋ নতুন ওয়ার্কস্পেস</a>
-<details class=cat id=tcmd><summary>Termux Command<span class=m>${cmds.size}</span></summary><div class=g>$cards</div><div class=ib><a class=add href='termux://edit/new'>＋ নতুন কমান্ড</a><a class=add href='termux://chain/x'>▶ কয়েকটা কমান্ড ক্রমানুসারে চালান</a></div></details>
+$rsvRow$siteSection<a class=add href='termux://siteedit/new'>${icon(ChromeUi.ADD)}নতুন ওয়ার্কস্পেস</a>
+<details class=cat id=tcmd><summary>Termux Command<span class=m>${cmds.size}</span></summary><div class=g>$cards</div><div class=ib><a class=add href='termux://edit/new'>${icon(ChromeUi.ADD)}নতুন কমান্ড</a><a class=add href='termux://chain/x'>কয়েকটা কমান্ড ক্রমানুসারে চালান</a></div></details>
 <h2>কাজ <a class=clr href='termux://clear/all'>শেষ হওয়াগুলো মুছুন</a></h2><div id=jobs>${jobsHtml()}</div>
 </body></html>"""
     }
