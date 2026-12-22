@@ -40,6 +40,7 @@ adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 3
 tap 1005 198 2; shot app-02-menu
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 3
+adb shell dumpsys window | grep -i mCurrentFocus >> shots/notes.txt
 tap 903 198 3; shot app-03-tabs
 adb shell dumpsys activity activities | grep -m3 -i "mResumedActivity\|topResumed" > shots/app-resumed.txt || true
 adb shell dumpsys window | grep -i mCurrentFocus > shots/app-focus.txt || true
@@ -48,6 +49,12 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 # ওয়েবসাইট খোলা অবস্থা + তার মেনু
 adb shell am start -a android.intent.action.VIEW -d https://example.com -n $APP/.MainActivity >/dev/null 2>&1; sleep 10
 shot app-04-page
+# ঠিকানা-বার ফোকাস + সাজেশন
+taptext "example.com" 3 || true
+shot app-06-address
+adb shell input text "exa"; sleep 2; shot app-07-suggest
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 3
 tap 1015 200 2; shot app-05-pagemenu
 adb shell input keyevent KEYCODE_BACK; sleep 1
 # অ্যাপের ভেতরের পাতা (ইতিহাস / বুকমার্ক)

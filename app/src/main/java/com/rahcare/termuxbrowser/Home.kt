@@ -165,7 +165,10 @@ draw();
             "Facebook" to "https://www.facebook.com/", "Instagram" to "https://www.instagram.com/", "X" to "https://x.com/", "Amazon" to "https://www.amazon.com/")
         val tileAll = tileList + defaults.filter { d -> tileList.none { it.second == d.second } }
         val tilesHtml = tileAll.take(7).joinToString("") { t ->
-            "<a class=sc href=\"${t.second}\"><span class=ci>${mono(t.first)}</span><span class=lb>${esc(t.first.take(18))}</span></a>"
+            // ওয়েবসাইটের টাইলে সাইটের লোগো (না পেলে অক্ষরটাই থাকে); ওয়ার্কস্পেসে অক্ষরই থাকে, নইলে সব claude.ai একরকম দেখাত
+            val host = if (t.second.startsWith("https://")) t.second.removePrefix("https://").substringBefore('/') else ""
+            val logo = if (host.isEmpty()) "" else "<img alt='' src=\"https://$host/favicon.ico\" onerror='this.remove()'>"
+            "<a class=sc href=\"${t.second}\"><span class=ci>${mono(t.first)}$logo</span><span class=lb>${esc(t.first.take(18))}</span></a>"
         }
         return """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <style>
@@ -179,7 +182,8 @@ body{font-family:Roboto,system-ui,-apple-system,"Noto Sans Bengali",sans-serif;m
 .shc{background:var(--card);border-radius:24px;margin-top:14px;padding:18px 8px 14px}
 .sg{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 0;margin:0}
 .sc{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:var(--tx);min-width:0}
-.ci{width:56px;height:56px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:500;font-size:20px;color:var(--pr)}
+.ci{width:56px;height:56px;border-radius:50%;background:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:500;font-size:20px;color:var(--pr);position:relative;overflow:hidden}
+.ci img{position:absolute;left:12px;top:12px;width:32px;height:32px;background:var(--bg)}
 .lb{font-size:13px;margin-top:8px;max-width:86px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mu)}
 .dh{display:flex;align-items:center;justify-content:space-between;margin:38px 0 8px;font-size:16px;color:var(--mu)}
 .stats{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 4px}

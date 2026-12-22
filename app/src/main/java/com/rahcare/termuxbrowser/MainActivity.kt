@@ -100,6 +100,40 @@ class MainActivity : Activity() {
         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(address.windowToken, 0)
         address.clearFocus()
     }
+    private var sugBox: View? = null
+    private fun hideSuggest() { sugBox?.let { (it.parent as? ViewGroup)?.removeView(it) }; sugBox = null }
+    /** Chrome-এর মতো ঠিকানার নিচে সাজেশন: লেখাটা খোঁজা, তারপর বুকমার্ক ও ইতিহাস থেকে মিল */
+    private fun showSuggest() {
+        val typed = address.text.toString().trim()
+        val q = if (typed == curPageUrl().orEmpty()) "" else typed
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun row(icon: String, title: String, url: String?, fill: String, click: () -> Unit) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), 0, dp(8)); minimumHeight = dp(56); setOnClickListener { click() } }
+            r.addView(ChromeUi.PathIcon(this, icon, ChromeUi.ON_VAR), LinearLayout.LayoutParams(dp(24), dp(24)))
+            val txt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            fun line(t: String, sp: Float, c: Int) = TextView(this).apply { text = t; textSize = sp; setTextColor(c); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }
+            txt.addView(line(title, 16f, ChromeUi.ON_SURFACE))
+            if (url != null) txt.addView(line(url, 14f, ChromeUi.PRIMARY))
+            r.addView(txt, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+            // ↖ চাপলে লেখাটা ঠিকানার ঘরে বসে
+            r.addView(FrameLayout(this).apply {
+                contentDescription = "Refine"
+                addView(ChromeUi.PathIcon(this@MainActivity, "M5,15h2V8.41L18.59,20 20,18.59 8.41,7H15V5H5v10z", ChromeUi.ON_VAR, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                setOnClickListener { address.setText(fill); address.setSelection(address.text.length) }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            col.addView(r, LinearLayout.LayoutParams(-1, -2))
+        }
+        if (q.isNotEmpty()) row(ChromeUi.SEARCH, q, null, q) { go(q); closeUrlFocus() }
+        val bms = Bookmarks.all(this).map { Triple(it.first, it.second, ChromeUi.STAR) }
+        val hist = History.all(this).map { Triple(it.first, it.second, ChromeUi.HISTORY) }
+        (if (q.isEmpty()) hist else bms + hist).asSequence()
+            .filter { it.second.startsWith("http") && (q.isEmpty() || it.first.contains(q, true) || it.second.contains(q, true)) }
+            .distinctBy { it.second }.take(8).forEach { m -> row(m.third, m.first.ifBlank { m.second }, m.second, m.second) { go(m.second); closeUrlFocus() } }
+        val old = sugBox as? ScrollView
+        if (col.childCount == 0) { hideSuggest(); return }
+        val sv = old ?: ScrollView(this).apply { setBackgroundColor(ChromeUi.SURFACE); isClickable = true }.also { sugBox = it; content.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        sv.removeAllViews(); sv.addView(col); sv.bringToFront()
+    }
     private lateinit var swBar: View
     private lateinit var countBox: TextView
     private lateinit var plusBtn: View
@@ -239,9 +273,16 @@ class MainActivity : Activity() {
             }
             setOnFocusChangeListener { v, f ->
                 urlFocusUi?.invoke(f)
+                if (!f) hideSuggest()
                 if (f) { (v as EditText).setText(curPageUrl().orEmpty()); v.post { v.selectAll() } } else handler.post { updateBar() }
                 addrActions.visibility = if (f && !curPageUrl().isNullOrEmpty()) View.VISIBLE else View.GONE
+                if (f) v.post { if (v.hasFocus()) showSuggest() }
             }
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(e: android.text.Editable?) { if (hasFocus()) showSuggest() }
+                override fun beforeTextChanged(x: CharSequence?, st: Int, c: Int, af: Int) {}
+                override fun onTextChanged(x: CharSequence?, st: Int, b: Int, c: Int) {}
+            })
             setOnClickListener { if (!curPageUrl().isNullOrEmpty()) addrActions.visibility = View.VISIBLE }
         }
         val pill = LinearLayout(this).apply {
