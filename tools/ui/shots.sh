@@ -24,6 +24,7 @@ PY
   read X Y < /tmp/xy.txt; adb shell input tap $X $Y; sleep "${2:-2}"
 }
 
+adb shell settings put global hide_error_dialogs 1   # লঞ্চারের ANR পপআপ যেন ছবি না ঢাকে
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell pm grant com.rahcare.termuxbrowser android.permission.POST_NOTIFICATIONS || true
 adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS || true
