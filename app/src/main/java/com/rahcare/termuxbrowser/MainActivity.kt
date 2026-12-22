@@ -101,6 +101,7 @@ class MainActivity : Activity() {
         address.clearFocus()
     }
     private var sugBox: View? = null
+    private fun hideSuggest() { sugBox?.let { (it.parent as? ViewGroup)?.removeView(it) }; sugBox = null }
     /** Chrome-এর মতো ঠিকানার নিচে সাজেশন: লেখাটা খোঁজা, তারপর বুকমার্ক ও ইতিহাস থেকে মিল */
     private fun showSuggest() {
         val typed = address.text.toString().trim()
