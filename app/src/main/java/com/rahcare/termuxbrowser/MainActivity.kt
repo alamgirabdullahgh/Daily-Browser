@@ -821,6 +821,7 @@ class MainActivity : Activity() {
                 if (u.startsWith("http")) handler.postDelayed({ if (t === cur && overlay == null && tabs.contains(t)) snap(t) }, 2500L)   // ট্যাব-তালিকার ছবি তাজা রাখতে
                 handler.removeCallbacks(flushRun); handler.postDelayed(flushRun, 4000L)   // পাতা লোডের পর (লগইন সম্ভবত হয়েছে) কুকি ডিস্কে
                 if (u.startsWith("http")) v.evaluateJavascript(Browse.KEEP_JS, null)
+                if (u.startsWith("http://127.0.0.1:6080/")) v.evaluateJavascript(VNC_FIT_JS, null)
                 Macro.onPage(this@MainActivity, v, u)
                 if (t.deskReport && u.startsWith("http")) { t.deskReport = false; reportDesk(t) }
                 // সাইটভেদে অটো-ক্লিক (যেমন claude.ai-এর অনুমতি-কার্ড) — সব AutoClick.kt-তে; স্ক্রিপ্ট নিজেই হোস্ট যাচাই করে
@@ -2040,7 +2041,35 @@ class MainActivity : Activity() {
     private var gcSeenPage = false     // আসল GitHub কানেক্টর পাতা অন্তত একবার চিনেছি
     private var gcLoads = 0            // এই চেষ্টায় কানেক্টর ঠিকানা মোট কতবার লোড করেছি (কখনো শূন্য হয় না)
     private var gcSawConn = false      // কানেক্টর পাতায় 'Connected' একবার দেখা গেছে (পরে ভুল পাতায় ঘুরলেও লুপ না করে চ্যাটে ফেরা)
-    private fun gcAuto() = Store.prefs(this).getBoolean("gc_auto", false)
+    private fun gcAuto() = Store.prefs(this).getBoolean("gc_auto", true)
+
+    private val gcTrail = ArrayList<String>()
+    private fun gcNote(s: String) {
+        if (gcTrail.lastOrNull() == s) return
+        gcTrail.add(s); if (gcTrail.size > 30) gcTrail.removeAt(0)
+    }
+    /** এখন নিজে থেকে অটো-কানেক্ট শুরু করা যাবে কিনা (বিরতি ও ঘণ্টার সীমা মেনে, যাতে লুপ না হয়) */
+    private fun gcCanAutoStart(): Boolean {
+        val now = System.currentTimeMillis()
+        gcStarts.removeAll { now - it > 3600000L }
+        return gcTab == null && autoSwitch && clickOn() && gcAuto() && GitCred.has(this)
+            && now >= gcCoolUntil && gcStarts.size < 3 && now - gcLastRun > 20 * 60000L
+    }
+    /** রিপোর্টের জন্য: সুইচ/লগইন-তথ্যের অবস্থা ও শেষ চেষ্টার বিবরণ (ইমেইল-পাসওয়ার্ড নিজে কখনো লেখা হয় না) */
+    private fun gcSummary(): String = buildString {
+        fun yn(b: Boolean) = if (b) "হ্যাঁ" else "না"
+        append("GitHub অটো-কানেক্টের অবস্থা:\n")
+        append("- সুইচ চালু: ").append(yn(gcAuto())).append(", অটো-সুইচ: ").append(yn(autoSwitch))
+        append(", ইমেইল/পাসওয়ার্ড অ্যাপে সেভ আছে: ").append(yn(GitCred.has(this@MainActivity))).append("\n")
+        if (gcStartAt == 0L) append("- অ্যাপ চালুর পর অটো-কানেক্ট একবারও চেষ্টা করেনি\n")
+        else {
+            append("- শেষ চেষ্টা শুরু হয়েছিল ").append((System.currentTimeMillis() - gcStartAt) / 1000).append(" সেকেন্ড আগে\n")
+            append("- ইমেইল/পাসওয়ার্ড দিয়ে লগইনের চেষ্টা: ").append(if (gcLogins > 0) "হ্যাঁ, $gcLogins বার ফর্ম জমা দিয়েছে" else "না (ফর্ম জমা দেয়নি)").append("\n")
+            append("- ইমেইল-কোড বসানো: ").append(gcCodeTries).append(" বার; Connect চাপা: ").append(gcConnectClicks)
+            append(" বার; Install চাপা: ").append(gcInstallClicks).append(" বার\n")
+            append("- ধাপগুলো: ").append(if (gcTrail.isEmpty()) "কিছু রেকর্ড হয়নি" else gcTrail.joinToString(" → ")).append("\n")
+        }
+    }
 
     private fun gcBegin(t: Tab, pending: String? = null, pendSend: Boolean = false, back: String? = null, manual: Boolean = false) {
         val nowB = System.currentTimeMillis()
@@ -2059,6 +2088,7 @@ class MainActivity : Activity() {
         gcLogins = 0; gcInstalled = false; gcInstallClicks = 0; gcRepoDone = false; gcConnectClicks = 0
         gcSawConn = false; gcSeenPage = false; gcLoads = 0
         gcPending = pending; gcPendSend = pendSend; gcCodeTries = 0; gcAskedNotif = false
+        gcTrail.clear(); gcNote(if (manual) "হাতে চালু" else "নিজে চালু")
         if (!back.isNullOrBlank()) gcBack = back
         Toast.makeText(this, "Claude-এ GitHub কানেক্ট নেই — নিজে কানেক্ট করা হচ্ছে…", Toast.LENGTH_LONG).show()
         t.web.loadUrl(GitConnect.CONNECTORS)
@@ -2106,6 +2136,7 @@ class MainActivity : Activity() {
         gcTab = null; gcLastRun = System.currentTimeMillis()
         if (!ok) gcCoolUntil = gcLastRun + 2 * 3600000L
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        if (!ok) { gcNote("ব্যর্থ"); reportToReserve(if (t.site != null) t else gcOrigin ?: t, "github", msg) }
         val pend = gcPending; val ps = gcPendSend; gcPending = null; gcPendSend = false
         // কখনও কানেক্টর/সেটিংস পাতায় আটকে রাখা নয়: ফেরার ঠিকানা না থাকলে শেষ চ্যাট, তাও না থাকলে নতুন চ্যাট
         val backUrl = gcBack.takeIf { it.startsWith("http") && !it.contains("/customize") }
@@ -2171,18 +2202,21 @@ class MainActivity : Activity() {
                 }
                 val u = t.web.url ?: ""
                 val uri = Uri.parse(u); val host = uri.host ?: ""; val path = uri.path ?: ""
+                if (host.isNotEmpty()) gcNote(host + path.take(60))
                 when {
                     host == "github.com" -> {
                         val isLogin = (path == "/login" || path == "/session") && gcLogins < 2
                         val cred = if (isLogin) GitCred.get(this@MainActivity) else null
                         val js = GitConnect.githubJs(cred?.first, cred?.second, CodeBox.peek(10 * 60000L))
                         t.web.evaluateJavascript(js) { raw ->
-                            when (val r = Sites.unquote(raw)) {
+                            val r = Sites.unquote(raw)
+                            if (r.isNotEmpty() && r != "waiting") gcNote(r.take(40))
+                            when (r) {
                                 "login" -> gcLogins++
                                 "needcode" -> gcNeedCode()
                                 "codefilled" -> { CodeBox.clear(); gcLastRun = System.currentTimeMillis(); if (++gcCodeTries > 3) gcFinish(t, false, "GitHub কোড মেলেনি, নিজে দিন") }
                                 "manual" -> gcFinish(t, false, "GitHub ২-ধাপ যাচাই/ক্যাপচা চাইছে — এই পাতায় আপনি হাতে শেষ করুন")
-                                "nocred" -> gcFinish(t, false, "GitHub ইমেইল/পাসওয়ার্ড দেওয়া নেই — মেনু থেকে দিন")
+                                "nocred" -> gcFinish(t, false, if (gcLogins > 0) "ইমেইল/পাসওয়ার্ড দিয়ে $gcLogins বার চেষ্টা করেও GitHub-এ লগইন হয়নি — পাসওয়ার্ড ভুল বা পাতা ধীর হতে পারে" else "GitHub ইমেইল/পাসওয়ার্ড পাওয়া যায়নি — মেনু থেকে দিন")
                                 // রিপোজিটরি অ্যাক্সেস: Only select → All → Save হয়ে গেছে; claude.ai-তে ফিরে কানেক্ট যাচাই
                                 "repodone" -> { gcRepoDone = true; gcLastRun = System.currentTimeMillis(); Toast.makeText(this@MainActivity, "All repositories সেভ হয়েছে — কানেক্ট যাচাই হচ্ছে…", Toast.LENGTH_SHORT).show(); t.web.loadUrl(GitConnect.CONNECTORS) }
                                 else -> if (r.startsWith("clicked:")) { gcLastRun = System.currentTimeMillis() }
@@ -2194,6 +2228,7 @@ class MainActivity : Activity() {
                         t.web.evaluateJavascript(GitConnect.claudeJs(!gcRepoDone && gcInstallClicks < 3)) { raw ->
                             val r = Sites.unquote(raw)
                             if (r == "loading") return@evaluateJavascript
+                            if (r != "waiting") gcNote(r.take(40))
                             if (r == "listed") { gcSawConn = true; gcFinish(t, true, "GitHub কানেক্ট আছে ✔ — চ্যাটে ফিরছি"); return@evaluateJavascript }
                             if (r == "waiting:conn" || r == "connected") gcSawConn = true
                             if (r != "wrongpage" && r != "loading") gcSeenPage = true
@@ -2641,6 +2676,11 @@ class MainActivity : Activity() {
             // কানেক্টর/সেটিংস পাতায় চ্যাটের ঘর নেই: ওখানে খুঁজে ব্যর্থ না হয়ে আগে চ্যাট পাতায় ফিরি (প্রতি ৪ চেষ্টায় একবার লোড, মাঝে অপেক্ষা)
             val curUrl = t.web.url ?: ""
             if (gcTab == null && Regex("claude\\.ai/customize").containsMatchIn(curUrl)) {
+                if (send && onFilled == null && curUrl.contains("integration-github") && gcCanAutoStart()) {
+                    val back = listOf(t.chatUrl, t.url).firstOrNull { it.startsWith("http") && !it.contains("/customize") } ?: "https://claude.ai/code"
+                    gcBegin(t, text, send, back)
+                    return@postDelayed
+                }
                 if (n % 4 == 0) {
                     val back = when {
                         gcBack.startsWith("http") && !gcBack.contains("/customize") -> gcBack
@@ -2742,25 +2782,39 @@ class MainActivity : Activity() {
             val host = AutoLogin.hostOf(url)
             if (host.isBlank() || !url.startsWith("http")) return
             val p = Store.prefs(this); val now = System.currentTimeMillis()
-            val key = "rep_${kind}_$host"
-            if (now - p.getLong(key, 0L) < 3 * 3600 * 1000L || now - p.getLong("rep_last", 0L) < 5 * 60 * 1000L) return
+            val gh = kind == "github"
+            val key = if (gh) "rep_github_${t.site}" else "rep_${kind}_$host"
+            // GitHub ব্যর্থতা অন্য রিপোর্টের ৫ মিনিটের বিরতিতে হারায় না
+            if (now - p.getLong(key, 0L) < 3 * 3600 * 1000L || (!gh && now - p.getLong("rep_last", 0L) < 5 * 60 * 1000L)) return
             p.edit().putLong(key, now).putLong("rep_last", now).apply()
             reportBusy = true
             handler.postDelayed({ reportBusy = false }, 90000L)   // কোনো কারণে আটকে গেলেও ফ্ল্যাগ ছেড়ে দেয়
-            val shot = shotB64(t)
+            // GitHub-এর পাতায় ইমেইল/কোড দেখা যেতে পারে, তাই সেখানকার স্ক্রিনশট যায় না
+            val shot = if (host == "github.com") "" else shotB64(t)
+            val ghInfo = if (gh || url.contains("integration-github")) gcSummary() else ""
+            val wsName = Sites.all(this).firstOrNull { it.id == t.site }?.name ?: ""
             val ag = agentOfTab(t) ?: "generic"
             t.web.evaluateJavascript(AutoClick.REPORT_JS) { raw ->
                 val dom = Sites.unquote(raw).take(6000)
                 val msg = buildString {
-                    append("🛠 Daily-Browser অটো-ক্লিক রিপোর্ট (").append(if (kind == "new") "নতুন সাইট" else "ব্যর্থতা").append(")\n")
-                    append("সাইট: ").append(url).append("\nপ্রোফাইল: ").append(ag).append("\nনিয়ম-সংস্করণ: ").append(RemoteRules.version).append("\nকারণ: ").append(reason).append("\n\n")
+                    append("🛠 Daily-Browser অটো-ক্লিক রিপোর্ট (").append(if (kind == "new") "নতুন সাইট" else if (gh) "GitHub কানেক্ট ব্যর্থ" else "ব্যর্থতা").append(")\n")
+                    append("ওয়ার্কস্পেস: ").append(wsName).append("\nসাইট: ").append(url.substringBefore('?').substringBefore('#')).append("\nপ্রোফাইল: ").append(ag).append("\nনিয়ম-সংস্করণ: ").append(RemoteRules.version).append("\nকারণ: ").append(reason).append("\n\n")
+                    if (ghInfo.isNotEmpty()) append(ghInfo).append("\n")
                     append("পাতার দৃশ্যমান ঘর ও বোতাম:\n").append(dom).append("\n\n")
+                    if (gh) {
+                        append("তোমার কাজ (তুমি Daily-Browser-এর রিজার্ভ এজেন্ট):\n")
+                        append("১) রিপো alamgirabdullahgh/Daily-Browser-এর CLAUDE.md ও AGENT_NOTES.md পড়ো।\n")
+                        append("২) উপরের কারণ ও ধাপ দেখে GitConnect.kt এবং MainActivity.kt-র অটো-কানেক্টে সমস্যা খোঁজো।\n")
+                        append("৩) কোডের দোষ হলে ঠিক করো। ক্যাপচা, ২-ধাপ যাচাই বা ভুল পাসওয়ার্ড হলে পাশ কাটাবে না, মালিককে বাংলায় জানাও কী করতে হবে।")
+                        append(Sites.tokenLine(Secret.get(this@MainActivity)))
+                    } else {
                     append("তোমার কাজ (তুমি Daily-Browser-এর রিজার্ভ এজেন্ট):\n")
                     append("১) রিপো alamgirabdullahgh/Daily-Browser সেশনে যোগ করো; AGENT_NOTES.md-র 'রিজার্ভ এজেন্ট' অংশ পড়ো।\n")
                     append("২) সংযুক্ত স্ক্রিনশট (না থাকলে শুধু উপরের তালিকা) দেখে বের করো কোন ঘরে লেখা বসবে ও কোন বোতাম চাপলে যাবে।\n")
                     append("৩) শুধু autoclick-rules.json ঠিক করো (profiles / hosts), version ১ বাড়াও। অন্য কোনো ফাইল ছোঁবে না।\n")
                     append("৪) main-এ commit ও push করো, তারপর বাংলায় সংক্ষেপে জানাও কী বদলালে ও কেন। পাসওয়ার্ড/টোকেন কোথাও লিখবে না।")
                     append(Sites.secretsBlock(this@MainActivity))
+                    }
                 }
                 deliverReport(rs, msg, shot)
             }
@@ -3497,7 +3551,12 @@ return R('idle',null)}catch(e){return 'err'}})()"""
     // ---------- কম্পিউটার মোড: VNC + noVNC (অ্যাপের ট্যাবে) ----------
     /** VNC পাসওয়ার্ড: ৮ অক্ষর (VNC-র সীমা), ওয়েব-টার্মিনালের পাসওয়ার্ড থেকেই; শুধু 127.0.0.1-এ চলে */
     private fun vncPw() = webPw().take(8)
-    private fun vncUrl() = "http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true&password=${vncPw()}"
+    private fun vncUrl() = "http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=remote&reconnect=true&password=${vncPw()}"
+    /** ডেস্কটপের মাপ ফোনের পর্দার অনুপাতে (resize=remote)। খাড়া ফোনে ৭২০, আড়াআড়িতে ১২৮০ চওড়া — নইলে ফোনের সরু মাপে উইন্ডো আঁটে না */
+    private val VNC_FIT_JS = "(function(){if(window.__dbFit)return;window.__dbFit=1;" +
+        "function f(){var m=document.querySelector('meta[name=viewport]');if(!m)return;" +
+        "var w=screen.width<screen.height?720:1280;var c='width='+w+', user-scalable=no';if(m.content!==c)m.content=c}" +
+        "f();window.addEventListener('resize',f)})()"
     /** noVNC-র পাতা (৬০৮০) আর তার পেছনের VNC সার্ভার (৫৯০১) দুটোই সাড়া দিলে "চালু" — নইলে পাতা খুলে "connect failed" দেখাত */
     private fun vncUp(): Boolean = try {
         val c = java.net.URL("http://127.0.0.1:6080/vnc.html").openConnection() as java.net.HttpURLConnection
