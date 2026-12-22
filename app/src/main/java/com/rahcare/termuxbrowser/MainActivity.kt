@@ -101,34 +101,53 @@ class MainActivity : Activity() {
         address.clearFocus()
     }
     private var sugBox: View? = null
+    private val favCache = HashMap<String, Bitmap?>()
+    private fun favFile(host: String) = java.io.File(java.io.File(filesDir, "fav"), host.replace(Regex("[^A-Za-z0-9.-]"), "_") + ".png")
+    private fun favicon(host: String): Bitmap? = favCache.getOrPut(host) { try { android.graphics.BitmapFactory.decodeFile(favFile(host).path) } catch (_: Exception) { null } }
+    private fun saveFavicon(url: String?, icon: Bitmap) {
+        val host = try { android.net.Uri.parse(url ?: "").host } catch (_: Exception) { null } ?: return
+        favCache[host] = icon
+        try { val f = favFile(host); f.parentFile?.mkdirs(); f.outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) } } catch (_: Exception) {}
+    }
     private fun hideSuggest() { sugBox?.let { (it.parent as? ViewGroup)?.removeView(it) }; sugBox = null }
     /** Chrome-এর মতো ঠিকানার নিচে সাজেশন: লেখাটা খোঁজা, তারপর বুকমার্ক ও ইতিহাস থেকে মিল */
     private fun showSuggest() {
         val typed = address.text.toString().trim()
         val q = if (typed == curPageUrl().orEmpty()) "" else typed
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun row(icon: String, title: String, url: String?, fill: String, click: () -> Unit) {
+        fun pretty(u: String) = u.removePrefix("https://").removePrefix("http://").removePrefix("www.").removeSuffix("/")
+        fun line(t: String, sp: Float, c: Int) = TextView(this).apply { text = t; textSize = sp; setTextColor(c); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }
+        fun action(path: String, desc: String, click: () -> Unit) = FrameLayout(this).apply {
+            contentDescription = desc
+            addView(ChromeUi.PathIcon(this@MainActivity, path, ChromeUi.ON_VAR, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            setOnClickListener { click() }
+        }
+        fun row(icon: String, host: String?, title: String, url: String?, actions: List<View>, click: () -> Unit) {
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), 0, dp(8)); minimumHeight = dp(56); setOnClickListener { click() } }
-            r.addView(ChromeUi.PathIcon(this, icon, ChromeUi.ON_VAR), LinearLayout.LayoutParams(dp(24), dp(24)))
+            val fav = host?.let { favicon(it) }
+            if (fav != null) r.addView(android.widget.ImageView(this).apply { setImageBitmap(fav) }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            else r.addView(ChromeUi.PathIcon(this, icon, ChromeUi.ON_VAR), LinearLayout.LayoutParams(dp(24), dp(24)))
             val txt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            fun line(t: String, sp: Float, c: Int) = TextView(this).apply { text = t; textSize = sp; setTextColor(c); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }
             txt.addView(line(title, 16f, ChromeUi.ON_SURFACE))
             if (url != null) txt.addView(line(url, 14f, ChromeUi.PRIMARY))
             r.addView(txt, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
-            // ↖ চাপলে লেখাটা ঠিকানার ঘরে বসে
-            r.addView(FrameLayout(this).apply {
-                contentDescription = "Refine"
-                addView(ChromeUi.PathIcon(this@MainActivity, "M5,15h2V8.41L18.59,20 20,18.59 8.41,7H15V5H5v10z", ChromeUi.ON_VAR, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-                setOnClickListener { address.setText(fill); address.setSelection(address.text.length) }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            actions.forEach { r.addView(it, LinearLayout.LayoutParams(dp(44), dp(48))) }
             col.addView(r, LinearLayout.LayoutParams(-1, -2))
         }
-        if (q.isNotEmpty()) row(ChromeUi.SEARCH, q, null, q) { go(q); closeUrlFocus() }
+        fun refine(fill: String) = action(ChromeUi.REFINE, "Refine") { address.setText(fill); address.setSelection(address.text.length) }
+        val page = curPageUrl().orEmpty()
+        // বর্তমান পাতার সারি: লোগো, শিরোনাম, ঠিকানা আর শেয়ার/কপি/সম্পাদনা (Chrome-এর মতো)
+        if (q.isEmpty() && page.startsWith("http")) row(ChromeUi.GLOBE, android.net.Uri.parse(page).host, cur?.title.orEmpty().ifBlank { pretty(page) }, pretty(page), listOf(
+            action(ChromeUi.SHARE, "Share") { shareText(page) },
+            action(ChromeUi.COPY, "Copy link") { copyText(page) },
+            action(ChromeUi.EDIT, "Edit") { address.setText(page); address.setSelection(address.text.length) })) { go(page); closeUrlFocus() }
+        if (q.isNotEmpty()) row(ChromeUi.SEARCH, null, q, null, listOf(refine(q))) { go(q); closeUrlFocus() }
         val bms = Bookmarks.all(this).map { Triple(it.first, it.second, ChromeUi.STAR) }
-        val hist = History.all(this).map { Triple(it.first, it.second, ChromeUi.HISTORY) }
+        val hist = History.all(this).map { Triple(it.first, it.second, ChromeUi.GLOBE) }
         (if (q.isEmpty()) hist else bms + hist).asSequence()
-            .filter { it.second.startsWith("http") && (q.isEmpty() || it.first.contains(q, true) || it.second.contains(q, true)) }
-            .distinctBy { it.second }.take(8).forEach { m -> row(m.third, m.first.ifBlank { m.second }, m.second, m.second) { go(m.second); closeUrlFocus() } }
+            .filter { it.second.startsWith("http") && it.second != page && (q.isEmpty() || it.first.contains(q, true) || it.second.contains(q, true)) }
+            .distinctBy { it.first.ifBlank { it.second } + "\n" + android.net.Uri.parse(it.second).host }
+            .take(8).forEach { m -> row(m.third, android.net.Uri.parse(m.second).host, m.first.ifBlank { pretty(m.second) }, pretty(m.second), listOf(refine(m.second))) { go(m.second); closeUrlFocus() } }
         val old = sugBox as? ScrollView
         if (col.childCount == 0) { hideSuggest(); return }
         val sv = old ?: ScrollView(this).apply { setBackgroundColor(ChromeUi.SURFACE); isClickable = true }.also { sugBox = it; content.addView(it, FrameLayout.LayoutParams(-1, -1)) }
@@ -257,7 +276,7 @@ class MainActivity : Activity() {
         val homeBtn = cBtn(ChromeUi.HOME) { openHome() }
         bar.addView(homeBtn)
         // ঠিকানায় চাপলে Chrome-এর মতো: বাকি বোতাম সরে, বাঁয়ে ফেরার তীর, ডানে ✕
-        val urlBack = cBtn("M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z") { closeUrlFocus() }
+        val urlBack = cBtn(ChromeUi.BACK) { closeUrlFocus() }
         urlBack.visibility = View.GONE
         bar.addView(urlBack)
         val urlClear = cBtn(ChromeUi.CLOSE, 40) { address.setText("") }
@@ -275,16 +294,14 @@ class MainActivity : Activity() {
                 urlFocusUi?.invoke(f)
                 if (!f) hideSuggest()
                 if (f) { (v as EditText).setText(curPageUrl().orEmpty()); v.post { v.selectAll() } } else handler.post { updateBar() }
-                addrActions.visibility = if (f && !curPageUrl().isNullOrEmpty()) View.VISIBLE else View.GONE
-                if (f) v.post { if (v.hasFocus()) showSuggest() }
+                                if (f) v.post { if (v.hasFocus()) showSuggest() }
             }
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun afterTextChanged(e: android.text.Editable?) { if (hasFocus()) showSuggest() }
                 override fun beforeTextChanged(x: CharSequence?, st: Int, c: Int, af: Int) {}
                 override fun onTextChanged(x: CharSequence?, st: Int, b: Int, c: Int) {}
             })
-            setOnClickListener { if (!curPageUrl().isNullOrEmpty()) addrActions.visibility = View.VISIBLE }
-        }
+                    }
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = bg(ChromeUi.CONTAINER, 22); setPadding(dp(14), 0, 0, 0)
@@ -365,15 +382,6 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             setBackgroundColor(Color.WHITE); setPadding(dp(8), dp(4), dp(8), dp(6)); visibility = View.GONE
         }
-        fun chip(t: String, click: () -> Unit) = TextView(this).apply {
-            text = t; textSize = 14f; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#1F2937"))
-            background = bg(Color.parseColor("#F1F3F4"), 18)
-            layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f).apply { setMargins(dp(4), 0, dp(4), 0) }
-            setOnClickListener { click() }
-        }
-        addrActions.addView(chip("✏ সম্পাদনা") { address.setText(curPageUrl() ?: ""); address.requestFocus(); address.setSelection(address.text.length); addrActions.visibility = View.GONE })
-        addrActions.addView(chip("📋 কপি") { curPageUrl()?.let { copyText(it) }; addrActions.visibility = View.GONE })
-        addrActions.addView(chip("↗ শেয়ার") { curPageUrl()?.let { shareText(it) }; addrActions.visibility = View.GONE })
         root.addView(addrActions, LinearLayout.LayoutParams(-1, -2))
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; visibility = View.GONE }
         root.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
@@ -863,6 +871,7 @@ class MainActivity : Activity() {
             override fun onProgressChanged(v: WebView, p: Int) {
                 if (t === cur && t.jobKey == null) { progress.isIndeterminate = false; progress.progress = p; progress.visibility = if (p in 1..99) View.VISIBLE else View.GONE }
             }
+            override fun onReceivedIcon(v: WebView, icon: Bitmap?) { if (icon != null && !t.incognito && v.url?.startsWith("http") == true) saveFavicon(v.url, icon) }
             override fun onReceivedTitle(v: WebView, title: String?) { if (!t.isHome && t.jobKey == null && !title.isNullOrBlank()) t.title = title }
             override fun onCreateWindow(v: WebView, d: Boolean, g: Boolean, m: Message): Boolean {
                 val n = newTab(null, t.site, t.incognito, t.profileName)  // পপআপ (যেমন লগইন) একই প্রোফাইলে খুলুক
@@ -3458,20 +3467,16 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         es.add(ChromeUi.E.Sep)
         es.add(ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
         es.add(ChromeUi.E.Row(34, Cs.help, ChromeUi.HELP))
-        val icons = mapOf(91 to "🐙", 92 to "🛠", 82 to "🔴", 50 to "🤖", 51 to "📤", 18 to "🔗", 7 to "🧹", 60 to "G", 61 to "🔑", 62 to "👥", 63 to "✨")
-        val extra = listOf(
-            "অটো-রেকর্ডার" to listOf(82),
-            "এজেন্ট এবং ওয়ার্কস্পেস" to listOf(50, 51, 9, 11, 10),
-            "লগইন" to listOf(62, 61),
-            "আরও" to listOf(91, 92, 7))
-        for ((name, ids) in extra) {
+        val icons = mapOf(82 to ChromeUi.RECORD, 50 to ChromeUi.ROBOT, 51 to ChromeUi.SEND, 9 to ChromeUi.SWAP, 11 to ChromeUi.GLOBE, 10 to ChromeUi.BOLT,
+            62 to ChromeUi.GROUP, 61 to ChromeUi.KEY, 91 to ChromeUi.CODE, 92 to ChromeUi.BUILD, 7 to ChromeUi.DELETE)
+        // নিজস্ব ফাংশন: Chrome-এর সারির ধাঁচেই (আইকন + লেখা), দল আলাদা করতে শুধু দাগ
+        for (ids in listOf(listOf(82), listOf(50, 51, 9, 11, 10), listOf(62, 61), listOf(91, 92, 7))) {
             val its = ids.mapNotNull { id -> m.items.firstOrNull { it.itemId == id } }
             if (its.isEmpty()) continue
-            es.add(ChromeUi.E.Head(name))
+            es.add(ChromeUi.E.Sep)
             for (it in its) {
                 val clean = it.title.replace(Regex("^[^\\p{L}\\p{N}]+"), "")
-                val ic = icons[it.itemId] ?: it.title.takeWhile { c -> !c.isLetterOrDigit() }.trim().ifEmpty { "•" }
-                es.add(ChromeUi.E.Row(it.itemId, clean, null, ic, if (it.isCheckable) it.isChecked else null))
+                es.add(ChromeUi.E.Row(it.itemId, clean, icons[it.itemId], null, if (it.isCheckable) it.isChecked else null))
             }
         }
         @Suppress("DEPRECATION")
