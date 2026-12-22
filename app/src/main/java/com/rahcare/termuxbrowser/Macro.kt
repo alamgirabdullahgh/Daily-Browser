@@ -327,11 +327,11 @@ object Macro {
         filesCb = cb; filesAcc = acc
         AlertDialog.Builder(a).setTitle("ফোনের ফাইল কোথা থেকে নেব?")
             .setMessage("নম্বর অনুযায়ী (১, ২, ১০…) সাজিয়ে একটার পর একটা সাইটে দেওয়া হবে।\n\n(Android-এ মূল Downloads ফোল্ডার ‘ফোল্ডার’ হিসেবে বাছা যায় না; তখন ‘ফাইল বাছুন’ ব্যবহার করুন।)")
-            .setPositiveButton("📁 ফোল্ডার") { _, _ ->
+            .setPositiveButton("ফোল্ডার") { _, _ ->
                 try { a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER) }
                 catch (_: Exception) { filesCb = null; Toast.makeText(a, "ফোল্ডার-বাছাই খোলা যায়নি", Toast.LENGTH_LONG).show() }
             }
-            .setNeutralButton("📄 ফাইল বাছুন") { _, _ ->
+            .setNeutralButton("ফাইল বাছুন") { _, _ ->
                 try {
                     a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                         .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK_FILES)
@@ -444,17 +444,17 @@ object Macro {
         val items = ArrayList<String>(); val acts = ArrayList<() -> Unit>()
         if (running) { items.add("⏹ চলমান কাজ থামান"); acts.add { stopRun(a, "থামানো হয়েছে") } }
         if (recording) { items.add("⏹ রেকর্ড থামান ও সেভ"); acts.add { stopRecording(a, web) } }
-        else { items.add("🔴 নতুন রেকর্ড শুরু"); acts.add { startRecording(a, web) } }
+        else { items.add("নতুন রেকর্ড শুরু"); acts.add { startRecording(a, web) } }
         for (n in names(a)) { items.add("▶ $n"); acts.add { itemMenu(a, n) } }
-        if (lastReport.isNotBlank()) { items.add("📋 শেষ কাজের রিপোর্ট"); acts.add { AlertDialog.Builder(a).setTitle("শেষ রিপোর্ট").setMessage(lastReport).setPositiveButton("ঠিক আছে", null).show() } }
-        AlertDialog.Builder(a).setTitle("🎬 অটো-রেকর্ডার")
+        if (lastReport.isNotBlank()) { items.add("শেষ কাজের রিপোর্ট"); acts.add { AlertDialog.Builder(a).setTitle("শেষ রিপোর্ট").setMessage(lastReport).setPositiveButton("ঠিক আছে", null).show() } }
+        AlertDialog.Builder(a).setTitle("অটো-রেকর্ডার")
             .setItems(items.toTypedArray()) { _, i -> acts[i]() }
             .setNegativeButton("বন্ধ", null).show()
     }
 
     private fun itemMenu(a: Activity, n: String) {
         AlertDialog.Builder(a).setTitle(n)
-            .setItems(arrayOf("▶ চালান", "📄 ধাপগুলো দেখুন", "🗑 মুছুন")) { _, i ->
+            .setItems(arrayOf("চালান", "ধাপগুলো দেখুন", "মুছুন")) { _, i ->
                 when (i) {
                     0 -> start(a, n)
                     1 -> {

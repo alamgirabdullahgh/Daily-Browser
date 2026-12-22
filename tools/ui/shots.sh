@@ -61,9 +61,24 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 # অ্যাপের ভেতরের পাতা (ইতিহাস / বুকমার্ক)
 app_inner(){ tap 1015 200 2; taptext "$1" 3 || echo "app menu item not found: $1" >> shots/notes.txt; shot "$2"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 app_inner "History" app-page-history
+app_inner "Find in page" app-page-find
 app_inner "Bookmarks" app-page-bookmarks
 app_inner "Downloads" app-page-downloads
 app_inner "Settings" app-page-settings
+# হোমের মেনু আবার যাচাই + আমাদের অ্যাপ বাংলা লোকেলে
+focus(){ echo "$1: $(adb shell dumpsys window | grep -m1 -i mCurrentFocus)" >> shots/notes.txt; }
+adb shell am force-stop $APP; adb logcat -c
+adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 12; taptext "পরে" 2 || true
+tap 1015 200 1; taptext "New tab" 3 || true
+focus before-home-menu; shot app-08-newtab
+tap 1005 198 3; focus after-home-menu; shot app-09-homemenu
+adb logcat -d -t 400 | grep -iE "FATAL|AndroidRuntime|rahcare" | tail -60 > shots/menu-log.txt || true
+adb shell cmd locale set-app-locales $APP --locales bn >> shots/notes.txt 2>&1 || true
+adb shell am force-stop $APP; adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 12; taptext "পরে" 2 || true
+shot appbn-01-home
+tap 1015 200 3; shot appbn-02-menu; adb shell input keyevent KEYCODE_BACK; sleep 1
+tap 903 198 3; shot appbn-03-tabs; adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell cmd locale set-app-locales $APP --locales en >/dev/null 2>&1 || true
 DISM=0
 
 # ---- আসল Chrome ----

@@ -152,7 +152,9 @@ class ChromePage(
                 r.addView(f, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(16) })
             } else {
                 val fav = tv((host.firstOrNull() ?: '•').uppercase(), 16f, ChromeUi.PRIMARY).apply { gravity = Gravity.CENTER; background = circle }
-                r.addView(fav, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(16) })
+                val logo = Fav.host(it.url)?.let { h -> Fav.get(a, h) }
+                val v: View = if (logo == null) fav else FrameLayout(a).apply { background = circle; addView(android.widget.ImageView(a).apply { setImageBitmap(logo) }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)) }
+                r.addView(v, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(16) })
             }
             val txt = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
             txt.addView(tv(it.title.ifBlank { it.url }, 16f, ChromeUi.ON_SURFACE).apply { maxLines = 1; ellipsize = if (downloads) TextUtils.TruncateAt.MIDDLE else TextUtils.TruncateAt.END })
@@ -183,12 +185,16 @@ class ChromeSettings(private val a: Activity, private val rows: List<Row>, priva
     init {
         val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        bar.addView(TextView(a).apply { text = Cs.settings; textSize = 22f; setTextColor(ChromeUi.ON_SURFACE) }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
-        val x = ChromeUi.PathIcon(a, ChromeUi.CLOSE, ChromeUi.ON_VAR).apply { contentDescription = "Close"; setPadding(dp(12), dp(12), dp(12), dp(12)); setOnClickListener { onClose() } }
-        bar.addView(x, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(12) })
+        val back = ChromeUi.PathIcon(a, ChromeUi.BACK, ChromeUi.ON_SURFACE).apply { contentDescription = "Back"; setPadding(dp(12), dp(12), dp(12), dp(12)); setOnClickListener { onClose() } }
+        bar.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(4) })
+        bar.addView(TextView(a).apply { text = Cs.settings; textSize = 22f; setTextColor(ChromeUi.ON_SURFACE) }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
         col.addView(bar, LinearLayout.LayoutParams(-1, dp(56)))
         val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         for (r in rows) {
+            if (r.icon.isEmpty()) {   // অংশের শিরোনাম (Chrome: Basics / Advanced)
+                list.addView(TextView(a).apply { text = r.title; textSize = 14f; typeface = android.graphics.Typeface.DEFAULT_BOLD; setTextColor(ChromeUi.PRIMARY); setPadding(dp(16), dp(20), dp(16), dp(8)) })
+                continue
+            }
             val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(12)); isClickable = true; setOnClickListener { r.onClick() } }
             row.addView(ChromeUi.PathIcon(a, r.icon, ChromeUi.ON_VAR), LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(32) })
             val t = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }

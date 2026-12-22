@@ -11,9 +11,9 @@ object Cs {
     val newIncognito get() = t("New Incognito tab", "নতুন ছদ্মবেশী ট্যাব")
     val history get() = t("History", "ইতিহাস")
     val downloads get() = t("Downloads", "ডাউনলোড")
-    val bookmarks get() = "Bookmarks"              // Chrome-এর বাংলায়ও ইংরেজিই থাকে
+    val bookmarks get() = t("Bookmarks", "বুকমার্ক")
     val recentTabs get() = t("Recent tabs", "সাম্প্রতিক ট্যাবগুলি")
-    val share get() = t("Share…", "শেয়ার করুন…")
+    val share get() = t("Share…", "শেয়ার করুন...")
     val findInPage get() = t("Find in page", "পৃষ্ঠাতে খুঁজুন")
     val translate get() = t("Translate…", "অনুবাদ করুন…")
     val addToHome get() = t("Add to Home screen", "হোম স্ক্রীনে যোগ করুন")
@@ -21,22 +21,34 @@ object Cs {
     val settings get() = t("Settings", "সেটিংস")
     val help get() = t("Help & feedback", "সহায়তা ও প্রতিবার্তা")
     val updateApp get() = t("Update Daily Browser", "Daily Browser আপডেট করুন")
-    val closeAllTabs get() = t("Close all tabs", "সব ট্যাব বন্ধ করুন")
-    val searchBox get() = t("Search or type web address", "Search or type web address")
-    // নিচের লেখাগুলো Chrome-এর বাংলা সংস্করণ থেকে এখনো যাচাই হয়নি; তাই বাংলায়ও Chrome-এর মতো ইংরেজি ফলব্যাক
-    val today get() = "Today"
-    val yesterday get() = "Yesterday"
-    val noResults get() = "No results"
-    val searchHistory get() = "Search history"
+    val closeAllTabs get() = t("Close all tabs", "সমস্ত ট্যাবগুলি বন্ধ করুন")
+    val searchBox get() = t("Search or type web address", "খুঁজুন বা URL লিখুন")
+    // Chromium-এর grd/xtb থেকে মিলিয়ে নেওয়া
+    val today get() = t("Today", "আজ")
+    val yesterday get() = t("Yesterday", "গতকাল")
+    val noResults get() = t("No results", "কোন ফলাফল নেই")
+    val searchHistory get() = t("Search history", "সার্চের ইতিহাস")
+    val clearBrowsingData get() = t("Delete browsing data…", "ব্রাউজ করা ডেটা মুছে দিন…")
+    val deleteBrowsingData get() = t("Delete browsing data", "ব্রাউজ করা ডেটা মুছে দিন")
+    val privacy get() = t("Privacy and security", "গোপনীয়তা এবং নিরাপত্তা")
+    val accessibility get() = t("Accessibility", "ব্যবহারযোগ্যতা")
+    val siteSettings get() = t("Site settings", "সাইটের সেটিংস")
+    val searchTabs get() = t("Search your tabs", "আপনার ট্যাব সার্চ করুন")
+    val basics get() = t("Basics", "বুনিয়াদি")
+    val advanced get() = t("Advanced", "উন্নত")
+    val notifications get() = t("Notifications", "বিজ্ঞপ্তিগুলি")
+    val passwords get() = t("Passwords", "পাসওয়ার্ড")
+    val defaultBrowser get() = t("Default browser", "ডিফল্ট ব্রাউজার")
+    val languages get() = t("Languages", "ভাষাসমূহ")
+    val openNewTab get() = t("Open in new tab", "নতুন ট্যাবে খুলুন")
+    val copyLinkAddress get() = t("Copy link address", "লিঙ্ক অ্যাড্রেস কপি করুন")
+    val shareLink get() = t("Share link", "লিঙ্ক শেয়ার করুন")
+    val downloadImage get() = t("Download image", "ছবি ডাউনলোড করুন")
+    val openImageNewTab get() = t("Open image in new tab", "নতুন ট্যাবে ছবি খুলুন")
+    // Chrome-এর বাংলা অনুবাদ পাইনি, তাই ইংরেজি
     val searchBookmarks get() = "Search bookmarks"
     val historyEmpty get() = "Pages that you visit appear here"
     val bookmarksEmpty get() = "Bookmarks that you save appear here"
-    val clearBrowsingData get() = "Delete browsing data..."
-    val privacy get() = "Privacy and security"
-    val accessibility get() = "Accessibility"
-    val siteSettings get() = "Site settings"
-    val aboutApp get() = "About Daily Browser"
     val downloadsEmpty get() = "Files that you download appear here"
-    val searchTabs get() = "Search your tabs"
-    val deleteBrowsingData get() = "Delete browsing data"
+    val aboutApp get() = "About Daily Browser"
 }

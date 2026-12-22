@@ -5,6 +5,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** বুকমার্ক (শিরোনাম + ঠিকানা), ফোনের ভেতরেই থাকে */
+/** সাইটের লোগো: পাতা খোলার সময় জমা হয়, তালিকা/হোম/ট্যাবে দেখানো হয় (ইনকগনিটোতে জমে না) */
+object Fav {
+    private val cache = HashMap<String, android.graphics.Bitmap?>()
+    private fun file(c: Context, host: String) = java.io.File(java.io.File(c.filesDir, "fav"), host.replace(Regex("[^A-Za-z0-9.-]"), "_") + ".png")
+    fun host(url: String): String? = try { android.net.Uri.parse(url).host } catch (_: Exception) { null }
+    fun get(c: Context, host: String): android.graphics.Bitmap? = cache.getOrPut(host) { try { android.graphics.BitmapFactory.decodeFile(file(c, host).path) } catch (_: Exception) { null } }
+    fun put(c: Context, url: String, icon: android.graphics.Bitmap) {
+        val h = host(url) ?: return
+        cache[h] = icon
+        try { val f = file(c, h); f.parentFile?.mkdirs(); f.outputStream().use { icon.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } } catch (_: Exception) {}
+    }
+    fun dataUri(c: Context, host: String): String? = try {
+        val f = file(c, host); if (!f.exists()) null else "data:image/png;base64," + android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP)
+    } catch (_: Exception) { null }
+}
+
 object Bookmarks {
     private fun sp(c: Context) = c.getSharedPreferences("browse", Context.MODE_PRIVATE)
 

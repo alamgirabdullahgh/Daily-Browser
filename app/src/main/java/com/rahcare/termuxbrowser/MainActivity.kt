@@ -101,14 +101,6 @@ class MainActivity : Activity() {
         address.clearFocus()
     }
     private var sugBox: View? = null
-    private val favCache = HashMap<String, Bitmap?>()
-    private fun favFile(host: String) = java.io.File(java.io.File(filesDir, "fav"), host.replace(Regex("[^A-Za-z0-9.-]"), "_") + ".png")
-    private fun favicon(host: String): Bitmap? = favCache.getOrPut(host) { try { android.graphics.BitmapFactory.decodeFile(favFile(host).path) } catch (_: Exception) { null } }
-    private fun saveFavicon(url: String?, icon: Bitmap) {
-        val host = try { android.net.Uri.parse(url ?: "").host } catch (_: Exception) { null } ?: return
-        favCache[host] = icon
-        try { val f = favFile(host); f.parentFile?.mkdirs(); f.outputStream().use { icon.compress(Bitmap.CompressFormat.PNG, 100, it) } } catch (_: Exception) {}
-    }
     private fun hideSuggest() { sugBox?.let { (it.parent as? ViewGroup)?.removeView(it) }; sugBox = null }
     /** Chrome-এর মতো ঠিকানার নিচে সাজেশন: লেখাটা খোঁজা, তারপর বুকমার্ক ও ইতিহাস থেকে মিল */
     private fun showSuggest() {
@@ -124,7 +116,7 @@ class MainActivity : Activity() {
         }
         fun row(icon: String, host: String?, title: String, url: String?, actions: List<View>, click: () -> Unit) {
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), 0, dp(8)); minimumHeight = dp(56); setOnClickListener { click() } }
-            val fav = host?.let { favicon(it) }
+            val fav = host?.let { Fav.get(this, it) }
             if (fav != null) r.addView(android.widget.ImageView(this).apply { setImageBitmap(fav) }, LinearLayout.LayoutParams(dp(24), dp(24)))
             else r.addView(ChromeUi.PathIcon(this, icon, ChromeUi.ON_VAR), LinearLayout.LayoutParams(dp(24), dp(24)))
             val txt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -392,22 +384,23 @@ class MainActivity : Activity() {
         root.addView(banner, LinearLayout.LayoutParams(-1, -2))
         findBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#F3F4F6")); setPadding(dp(8), dp(2), dp(4), dp(2)); visibility = View.GONE
+            setBackgroundColor(ChromeUi.SURFACE); setPadding(dp(16), 0, dp(4), 0); visibility = View.GONE
         }
         findInput = EditText(this).apply {
-            hint = "পেজে খুঁজুন"; setSingleLine(); textSize = 14f
+            hint = Cs.findInPage; setSingleLine(); textSize = 16f; background = null; setTextColor(ChromeUi.ON_SURFACE)
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun afterTextChanged(s: android.text.Editable?) { runFind(s?.toString() ?: "") }
             })
         }
-        findCount = TextView(this).apply { textSize = 12f; setTextColor(Color.parseColor("#6B7280")); setPadding(dp(6), 0, dp(6), 0) }
-        findBar.addView(findInput, LinearLayout.LayoutParams(0, dp(44), 1f))
+        findCount = TextView(this).apply { textSize = 14f; setTextColor(ChromeUi.ON_VAR); setPadding(dp(8), 0, dp(8), 0) }
+        findBar.addView(findInput, LinearLayout.LayoutParams(0, dp(56), 1f))
         findBar.addView(findCount)
-        findBar.addView(icon("▲", 16f) { cur?.web?.findNext(false) })
-        findBar.addView(icon("▼", 16f) { cur?.web?.findNext(true) })
-        findBar.addView(icon("✕", 18f) { closeFind() })
+        findBar.addView(View(this).apply { setBackgroundColor(ChromeUi.DIVIDER) }, LinearLayout.LayoutParams(dp(1), dp(24)))
+        findBar.addView(cBtn("M7.41,15.41L12,10.83l4.59,4.58L18,14l-6,-6 -6,6z") { cur?.web?.findNext(false) })
+        findBar.addView(cBtn("M7.41,8.59L12,13.17l4.59,-4.58L18,10l-6,6 -6,-6z") { cur?.web?.findNext(true) })
+        findBar.addView(cBtn(ChromeUi.CLOSE) { closeFind() })
         root.addView(findBar, LinearLayout.LayoutParams(-1, -2))
         content = FrameLayout(this)
         // টেনে রিফ্রেশ: শুধু সাধারণ ওয়েবপেজে, পেজ একদম ওপরে থাকলে। চ্যাট-ওয়ার্কস্পেসে বন্ধ (ভেতরের স্ক্রলে ভুলে রিলোড হয়ে লেখা হারাত) — সেখানে ↻ বোতাম আছে
@@ -429,10 +422,10 @@ class MainActivity : Activity() {
             override fun onDraw(c: Canvas) {
                 if (updBusy) {
                     val w = width.toFloat(); val h = height.toFloat(); val r = h / 2
-                    fp.color = Color.parseColor("#93C5FD")
+                    fp.color = Color.parseColor("#7DB894")
                     c.drawRoundRect(0f, 0f, w, h, r, r, fp)
                     if (updPct >= 0) {
-                        fp.color = Color.parseColor("#1D4ED8")
+                        fp.color = ChromeUi.PRIMARY
                         c.save(); c.clipRect(0f, 0f, w * updPct / 100f, h)
                         c.drawRoundRect(0f, 0f, w, h, r, r, fp)
                         c.restore()
@@ -447,7 +440,7 @@ class MainActivity : Activity() {
         }.apply {
             text = "Update"; textSize = 22f; includeFontPadding = false
             setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
-            background = bg(Color.parseColor("#2563EB"), 26)
+            background = bg(ChromeUi.PRIMARY, 26)
             elevation = dp(6).toFloat(); visibility = View.GONE
             setOnClickListener { if (!updBusy) startUpdate() }
         }
@@ -761,7 +754,7 @@ class MainActivity : Activity() {
         t.site = siteOk
         t.profileName = incName
         t.incognito = incName != null
-        if (t.incognito) t.title = "🕶 ইনকগনিটো"
+        if (t.incognito) t.title = Cs.newIncognito
         w.settings.apply {
             javaScriptEnabled = true; domStorageEnabled = true; setSupportMultipleWindows(true)
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
@@ -871,7 +864,7 @@ class MainActivity : Activity() {
             override fun onProgressChanged(v: WebView, p: Int) {
                 if (t === cur && t.jobKey == null) { progress.isIndeterminate = false; progress.progress = p; progress.visibility = if (p in 1..99) View.VISIBLE else View.GONE }
             }
-            override fun onReceivedIcon(v: WebView, icon: Bitmap?) { if (icon != null && !t.incognito && v.url?.startsWith("http") == true) saveFavicon(v.url, icon) }
+            override fun onReceivedIcon(v: WebView, icon: Bitmap?) { if (icon != null && !t.incognito && v.url?.startsWith("http") == true) Fav.put(this@MainActivity, v.url!!, icon) }
             override fun onReceivedTitle(v: WebView, title: String?) { if (!t.isHome && t.jobKey == null && !title.isNullOrBlank()) t.title = title }
             override fun onCreateWindow(v: WebView, d: Boolean, g: Boolean, m: Message): Boolean {
                 val n = newTab(null, t.site, t.incognito, t.profileName)  // পপআপ (যেমন লগইন) একই প্রোফাইলে খুলুক
@@ -1356,7 +1349,7 @@ class MainActivity : Activity() {
         termuxSetupAsked = true
         AlertDialog.Builder(this).setTitle("Termux-এর সাথে সংযোগ")
             .setMessage("একবার এই ধাপ সারলেই Termux সব সময়ের জন্য সংযুক্ত থাকবে:\n১. নিচের বোতামে চাপুন — কমান্ড কপি হয়ে Termux খুলবে\n২. Termux-এ স্ক্রিন লম্বা চেপে Paste করে Enter চাপুন\n৩. কাজ না হলে Termux পুরো বন্ধ করে আবার খুলুন\n\nএরপর এখান থেকে যেকোনো কমান্ড চালালেই সংযোগ নিশ্চিত হবে, আর এই বার্তা আসবে না।")
-            .setPositiveButton("⚡ এক চাপে সেটআপ") { _, _ -> setupTermux() }
+            .setPositiveButton("এক চাপে সেটআপ") { _, _ -> setupTermux() }
             .setNegativeButton("পরে", null)
             .setNeutralButton("আর দেখাবেন না") { _, _ -> sp.edit().putBoolean("termux_nomore", true).apply() }.show()
     }
@@ -1568,13 +1561,13 @@ class MainActivity : Activity() {
     private fun linkMenu(t: Tab, link: String?, img: String?) {
         val items = mutableListOf<Pair<String, () -> Unit>>()
         if (!link.isNullOrBlank()) {
-            items.add(Pair("নতুন ট্যাবে খুলুন") { newTab(link, t.site, t.incognito, t.profileName).opener = t })
-            items.add(Pair("লিংক কপি করুন") { copyText(link) })
-            items.add(Pair("লিংক শেয়ার করুন") { shareText(link) })
+            items.add(Pair(Cs.openNewTab) { newTab(link, t.site, t.incognito, t.profileName).opener = t })
+            items.add(Pair(Cs.copyLinkAddress) { copyText(link) })
+            items.add(Pair(Cs.shareLink) { shareText(link) })
         }
         if (!img.isNullOrBlank()) {
-            items.add(Pair("ছবি ডাউনলোড করুন") { enqueueDownload(t, img, t.web.settings.userAgentString, null, null) })
-            items.add(Pair("ছবি নতুন ট্যাবে খুলুন") { newTab(img, t.site, t.incognito, t.profileName) })
+            items.add(Pair(Cs.downloadImage) { enqueueDownload(t, img, t.web.settings.userAgentString, null, null) })
+            items.add(Pair(Cs.openImageNewTab) { newTab(img, t.site, t.incognito, t.profileName) })
         }
         if (items.isEmpty()) return
         AlertDialog.Builder(this).setTitle((link ?: img ?: "").take(80))
@@ -1666,12 +1659,13 @@ class MainActivity : Activity() {
 
     // পেজে খুঁজুন
     private fun showFind() {
-        findBar.visibility = View.VISIBLE; findInput.requestFocus()
+        topBar.visibility = View.GONE; findBar.visibility = View.VISIBLE; findInput.requestFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(findInput, 0)
     }
 
     private fun closeFind() {
         cur?.web?.clearMatches(); findBar.visibility = View.GONE; findCount.text = ""
+        if (overlay == null) topBar.visibility = View.VISIBLE
         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(findInput.windowToken, 0)
     }
 
@@ -1734,10 +1728,19 @@ class MainActivity : Activity() {
 
     private fun showSettingsPage() {
         val ver = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
+        fun open(action: String, pkg: Boolean = false) = try {
+            startActivity(Intent(action).apply { if (pkg) putExtra("android.provider.extra.APP_PACKAGE", packageName) })
+        } catch (_: Exception) { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
         val rows = listOf(
+            ChromeSettings.Row("", Cs.basics, null) {},
+            ChromeSettings.Row(ChromeUi.KEY, Cs.passwords, null) { hideChromePage(); AutoLogin.credsDialog(this) },
             ChromeSettings.Row(ChromeUi.SHIELD, Cs.privacy, Cs.clearBrowsingData) { hideChromePage(); showHistory() },
-            ChromeSettings.Row(ChromeUi.TUNE, Cs.accessibility, "Text scaling") { pickTextSize() },
-            ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, "Permissions, notifications") { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
+            ChromeSettings.Row(ChromeUi.BELL, Cs.notifications, null) { open("android.settings.APP_NOTIFICATION_SETTINGS", true) },
+            ChromeSettings.Row(ChromeUi.GLOBE, Cs.defaultBrowser, null) { open("android.settings.MANAGE_DEFAULT_APPS_SETTINGS") },
+            ChromeSettings.Row("", Cs.advanced, null) {},
+            ChromeSettings.Row(ChromeUi.TUNE, Cs.accessibility, null) { pickTextSize() },
+            ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
+            ChromeSettings.Row(ChromeUi.TRANSLATE, Cs.languages, null) { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) },
             ChromeSettings.Row(ChromeUi.DOWNLOAD_DONE, Cs.downloads, null) { hideChromePage(); showDownloads() },
             ChromeSettings.Row(ChromeUi.INFO, Cs.aboutApp, ver) { Toast.makeText(this, "Daily Browser $ver", Toast.LENGTH_SHORT).show() })
         hideChromePage()
@@ -2608,7 +2611,7 @@ class MainActivity : Activity() {
                     else -> Toast.makeText(this, "সংরক্ষণ করা যায়নি", Toast.LENGTH_LONG).show()
                 }
             }.setNegativeButton("বাতিল", null)
-        if (Secret.has(this)) b.setNeutralButton("🗑 মুছুন") { _, _ -> Secret.put(this, ""); Toast.makeText(this, "টোকেন মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show() }
+        if (Secret.has(this)) b.setNeutralButton("মুছুন") { _, _ -> Secret.put(this, ""); Toast.makeText(this, "টোকেন মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show() }
         b.show()
     }
 
@@ -3003,7 +3006,9 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                 }
                 val fg = if (sel) Color.WHITE else ChromeUi.ON_SURFACE
                 val hd = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, 0, 0) }
-                hd.addView(TextView(this).apply {
+                val logo = if (t.isHome || t.incognito) null else Fav.host(t.url)?.let { Fav.get(this, it) }
+                if (logo != null) hd.addView(ImageView(this).apply { setImageBitmap(logo) }, LinearLayout.LayoutParams(dp(20), dp(20)))
+                else hd.addView(TextView(this).apply {
                     text = ((if (t.isHome) Cs.newTab else t.title).firstOrNull { it.isLetterOrDigit() } ?: '•').toString(); textSize = 11f; gravity = Gravity.CENTER
                     typeface = Typeface.DEFAULT_BOLD; setTextColor(if (sel) ChromeUi.PRIMARY else Color.WHITE)
                     background = bg(if (sel) Color.WHITE else ChromeUi.ON_VAR, 10)
@@ -3027,17 +3032,18 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
             }
             col.addView(line)
         }
-        col.addView(head("Termux-এ ব্যাকগ্রাউন্ডে কাজ (${Jobs.running()} চলছে)"))
-        if (Jobs.list.any { it.status != "running" }) col.addView(Button(this).apply { text = "🗑 শেষ হওয়া কাজ মুছুন"; isAllCaps = false; setOnClickListener { clearFinishedJobs() } })
-        if (Jobs.list.isEmpty()) col.addView(TextView(this).apply { text = "এখনো কোনো কমান্ড চালানো হয়নি"; setTextColor(Color.parseColor("#6B7280")); textSize = 13f })
+        if (Jobs.list.isNotEmpty()) col.addView(head("Termux-এ ব্যাকগ্রাউন্ডে কাজ (${Jobs.running()} চলছে)"))
+        if (Jobs.list.any { it.status != "running" }) col.addView(TextView(this).apply {
+            text = "শেষ হওয়া কাজ মুছুন"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ChromeUi.PRIMARY)
+            setPadding(dp(2), dp(8), dp(16), dp(12)); setOnClickListener { clearFinishedJobs() }
+        })
         Jobs.list.asReversed().forEach { j ->
             val c = when (j.status) { "running" -> "#F59E0B"; "ok" -> "#16A34A"; "stopped" -> "#6B7280"; else -> "#DC2626" }
             val st = when (j.status) { "running" -> "চলছে…"; "ok" -> "সম্পন্ন"; "stopped" -> "বন্ধ করা হয়েছে"; else -> "ব্যর্থ" }
-            col.addView(TextView(this).apply {
-                text = "●  ${j.title} — $st · ${j.elapsed()} সেকেন্ড"; textSize = 14f; setTextColor(Color.parseColor(c)); background = bg(ChromeUi.CONTAINER, 12)
-                setPadding(dp(14), dp(12), dp(14), dp(12)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
-                setOnClickListener { openJobTab(j) }
-            })
+            val item = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = bg(ChromeUi.CONTAINER, 16); setPadding(dp(16), dp(12), dp(16), dp(12)); setOnClickListener { openJobTab(j) } }
+            item.addView(View(this).apply { background = bg(Color.parseColor(c), 5) }, LinearLayout.LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(12) })
+            item.addView(TextView(this).apply { text = "${j.title} — $st · ${j.elapsed()} সেকেন্ড"; textSize = 14f; setTextColor(ChromeUi.ON_SURFACE) }, LinearLayout.LayoutParams(0, -2, 1f))
+            col.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
         overlay = sv
         content.addView(sv, FrameLayout.LayoutParams(-1, -1))
@@ -3296,8 +3302,8 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         m.menu.add(0, 1, 0, "নতুন ট্যাব"); m.menu.add(0, 2, 0, "রিলোড"); m.menu.add(0, 20, 0, "বুকমার্ক"); m.menu.add(0, 21, 0, "বুকমার্ক তালিকা")
         m.menu.add(0, 23, 0, "পাতায় খুঁজুন"); m.menu.add(0, 24, 0, "শেয়ার"); m.menu.add(0, 26, 0, "পাতা সেভ (PDF)"); m.menu.add(0, 73, 0, "সাইটের তথ্য")
         if (cur?.web?.canGoForward() == true && m.items.none { it.itemId == 12 }) m.menu.add(0, 12, 1, "এগিয়ে যান")
-        m.menu.add(0, 91, 9, "🐙 GitHub…")
-        m.menu.add(0, 92, 9, "🛠 ডেভেলপার ও ডিবাগ…")
+        m.menu.add(0, 91, 9, "GitHub…")
+        m.menu.add(0, 92, 9, "ডেভেলপার ও ডিবাগ…")
         m.setOnMenuItemClickListener {
             when (it.itemId) {
                 91 -> subMenu("GitHub", listOf(18, 13, 16, 40, 41, 42), m)
@@ -3377,7 +3383,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         val its = ids.mapNotNull { id -> m.items.firstOrNull { it.itemId == id } }
         if (its.isEmpty()) return
         AlertDialog.Builder(this).setTitle(title)
-            .setItems(its.map { it.title }.toTypedArray()) { _, i -> m.click?.invoke(its[i]) }
+            .setItems(its.map { it.title.replace(Regex("^[^\\p{L}\\p{N}]+"), "") }.toTypedArray()) { _, i -> m.click?.invoke(its[i]) }
             .setNegativeButton("বন্ধ", null).show()
     }
 
@@ -3560,7 +3566,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         val names = list.map { it.title }.toTypedArray()
         AlertDialog.Builder(this).setTitle("কমান্ড (চাপলে সম্পাদনা)")
             .setItems(names) { _, i -> edit(list[i]) }
-            .setPositiveButton("＋ নতুন") { _, _ -> edit(null) }.setNegativeButton("বন্ধ", null).show()
+            .setPositiveButton("নতুন") { _, _ -> edit(null) }.setNegativeButton("বন্ধ", null).show()
     }
 
     private fun status() {
@@ -3571,7 +3577,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
             append("Termux-এ ওয়েব সার্ভার চালালে (যেমন code-server) এখানে localhost:পোর্ট লিখে ব্রাউজারেই ব্যবহার করুন।")
         }
         AlertDialog.Builder(this).setTitle("Termux অবস্থা").setMessage(msg).setPositiveButton("ঠিক আছে", null)
-            .setNeutralButton("⚡ এক চাপে সেটআপ") { _, _ -> setupTermux() }.show()
+            .setNeutralButton("এক চাপে সেটআপ") { _, _ -> setupTermux() }.show()
     }
 
     // ---------- সেশন ----------
