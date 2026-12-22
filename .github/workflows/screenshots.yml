@@ -51,8 +51,3 @@ jobs:
           git add -A
           git commit -q -m "ui shots run ${{ github.run_number }}"
           git push -f origin ui-shots
-      - name: স্ক্রিনশট preview রিলিজে
-        if: always()
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          zip -qr shots.zip shots && gh release upload preview shots.zip --clobber
