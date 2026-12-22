@@ -821,6 +821,7 @@ class MainActivity : Activity() {
                 if (u.startsWith("http")) handler.postDelayed({ if (t === cur && overlay == null && tabs.contains(t)) snap(t) }, 2500L)   // ট্যাব-তালিকার ছবি তাজা রাখতে
                 handler.removeCallbacks(flushRun); handler.postDelayed(flushRun, 4000L)   // পাতা লোডের পর (লগইন সম্ভবত হয়েছে) কুকি ডিস্কে
                 if (u.startsWith("http")) v.evaluateJavascript(Browse.KEEP_JS, null)
+                if (u.startsWith("http://127.0.0.1:6080/")) v.evaluateJavascript(VNC_FIT_JS, null)
                 Macro.onPage(this@MainActivity, v, u)
                 if (t.deskReport && u.startsWith("http")) { t.deskReport = false; reportDesk(t) }
                 // সাইটভেদে অটো-ক্লিক (যেমন claude.ai-এর অনুমতি-কার্ড) — সব AutoClick.kt-তে; স্ক্রিপ্ট নিজেই হোস্ট যাচাই করে
@@ -3550,7 +3551,12 @@ return R('idle',null)}catch(e){return 'err'}})()"""
     // ---------- কম্পিউটার মোড: VNC + noVNC (অ্যাপের ট্যাবে) ----------
     /** VNC পাসওয়ার্ড: ৮ অক্ষর (VNC-র সীমা), ওয়েব-টার্মিনালের পাসওয়ার্ড থেকেই; শুধু 127.0.0.1-এ চলে */
     private fun vncPw() = webPw().take(8)
-    private fun vncUrl() = "http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale&reconnect=true&password=${vncPw()}"
+    private fun vncUrl() = "http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=remote&reconnect=true&password=${vncPw()}"
+    /** ডেস্কটপের মাপ ফোনের পর্দার অনুপাতে (resize=remote)। খাড়া ফোনে ৭২০, আড়াআড়িতে ১২৮০ চওড়া — নইলে ফোনের সরু মাপে উইন্ডো আঁটে না */
+    private val VNC_FIT_JS = "(function(){if(window.__dbFit)return;window.__dbFit=1;" +
+        "function f(){var m=document.querySelector('meta[name=viewport]');if(!m)return;" +
+        "var w=screen.width<screen.height?720:1280;var c='width='+w+', user-scalable=no';if(m.content!==c)m.content=c}" +
+        "f();window.addEventListener('resize',f)})()"
     /** noVNC-র পাতা (৬০৮০) আর তার পেছনের VNC সার্ভার (৫৯০১) দুটোই সাড়া দিলে "চালু" — নইলে পাতা খুলে "connect failed" দেখাত */
     private fun vncUp(): Boolean = try {
         val c = java.net.URL("http://127.0.0.1:6080/vnc.html").openConnection() as java.net.HttpURLConnection
