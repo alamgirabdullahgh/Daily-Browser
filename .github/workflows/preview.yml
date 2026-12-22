@@ -38,3 +38,10 @@ jobs:
         with:
           name: DailyBrowser-preview
           path: app/build/outputs/apk/release/app-release.apk
+      - name: পরীক্ষার APK (pre-release — latest নয়, তাই কারো অ্যাপে আপডেট যায় না)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk DailyBrowser-preview.apk
+          gh release view preview >/dev/null 2>&1 || gh release create preview --prerelease --latest=false --target "$GITHUB_SHA" --title "পরীক্ষার বিল্ড" --notes "শুধু পরীক্ষার জন্য"
+          gh release upload preview DailyBrowser-preview.apk --clobber
