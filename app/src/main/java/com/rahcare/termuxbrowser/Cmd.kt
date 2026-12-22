@@ -214,11 +214,30 @@ Xtigervnc :1 -rfbport 5901 -localhost -geometry 1280x720 -depth 24 -SecurityType
 for i in §(seq 1 90); do [ -S /tmp/.X11-unix/X1 ] && break; sleep 1; done
 sleep 2
 export DISPLAY=:1
-( n=0; while [ §n -lt 6 ]; do echo "--- startxfce4 চেষ্টা §n ---" >>/tmp/cm_xfce.log; dbus-launch --exit-with-session startxfce4 >>/tmp/cm_xfce.log 2>&1; n=§((n+1)); sleep 4; done ) &
-( sleep 40; if [ -z "§(pidof xfwm4 2>/dev/null)" ]; then echo '--- সরাসরি চালানোর বিকল্প ---' >>/tmp/cm_xfce.log; dbus-launch --exit-with-session sh -c 'xfwm4 --compositor=off & xfce4-panel & xfdesktop & wait' >>/tmp/cm_xfce.log 2>&1; fi ) &
-exec websockify --web /usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901
+: > /tmp/cm_xfce.log
+eval "§(dbus-launch --sh-syntax)"
+startxfce4 >>/tmp/cm_xfce.log 2>&1 &
+up() { pidof xfwm4 >/dev/null 2>&1 && pidof xfce4-panel >/dev/null 2>&1 && pidof xfdesktop >/dev/null 2>&1; }
+wait_up() { for i in §(seq 1 "§1"); do up && return 0; sleep 1; done; return 1; }
+echo 'ডেস্কটপ উঠছে — পুরো ওঠার পর ট্যাব খুলবে'
+if ! wait_up 60; then
+  echo '→ ডেস্কটপ পুরো ওঠেনি — বাকি অংশ আলাদা করে চালু করছি'
+  for p in xfsettingsd xfwm4 xfce4-panel xfdesktop; do
+    pidof §p >/dev/null 2>&1 && continue
+    echo "--- §p আলাদাভাবে চালু ---" >>/tmp/cm_xfce.log
+    if [ §p = xfwm4 ]; then xfwm4 --compositor=off >>/tmp/cm_xfce.log 2>&1 & else §p >>/tmp/cm_xfce.log 2>&1 & fi
+    sleep 3
+  done
+  wait_up 30
+fi
+if up; then sleep 5; echo 'ডেস্কটপ চালু ✓'; else
+  echo 'ডেস্কটপ চালু হয়নি। নিচের লেখার স্ক্রিনশট পাঠান:'
+  for p in xfwm4 xfce4-panel xfdesktop; do pidof §p >/dev/null 2>&1 && echo "§p: চলছে" || echo "§p: চলছে না"; done
+  grep -v -e '^§' -e AT-SPI /tmp/cm_xfce.log | tail -20
+fi
+websockify --web /usr/share/novnc 127.0.0.1:6080 127.0.0.1:5901
 SETUP
-( for i in §(seq 1 90); do curl -fs --max-time 2 -o /dev/null http://127.0.0.1:6080/vnc.html && break; sleep 1; done; echo 'ডেস্কটপ সার্ভার চালু — ডেইলি ব্রাউজারের ট্যাবে খুলছে'; am start --user 0 -n com.rahcare.termuxbrowser/com.rahcare.termuxbrowser.MainActivity >/dev/null 2>&1 ) &
+( for i in §(seq 1 240); do curl -fs --max-time 2 -o /dev/null http://127.0.0.1:6080/vnc.html && break; sleep 1; done; echo 'ডেস্কটপ সার্ভার চালু — ডেইলি ব্রাউজারের ট্যাবে খুলছে'; am start --user 0 -n com.rahcare.termuxbrowser/com.rahcare.termuxbrowser.MainActivity >/dev/null 2>&1 ) &
 proot-distro login ubuntu --shared-tmp -- env VNCPW=@@VNCPW@@ bash /tmp/cm_run.sh
 rc=§?
 if [ §rc = 137 ]; then echo 'অ্যান্ড্রয়েড ডেস্কটপটা জোর করে বন্ধ করেছে (signal 9)।'; echo 'সেটিংস → ডেভেলপার অপশন → "Disable child process restrictions" চালু করে আবার চাপুন।'; fi
@@ -449,6 +468,11 @@ object Store {
             out.filter { it.id == "d17" }.forEach { o -> defaults.firstOrNull { it.id == "d17" }?.let { n -> o.script = n.script } }
             changed = true
         }
+        // v35: ডেস্কটপ ওঠার আগেই ট্যাব খুলে কালো পর্দা দেখাত — ডেস্কটপ ওঠার অপেক্ষা, বাদ পড়া অংশ আলাদা চালু, ব্যর্থ হলে লগ দেখানো
+        if (sp(c).getInt("ver", 1) < 35) {
+            out.filter { it.id == "d17" }.forEach { o -> defaults.firstOrNull { it.id == "d17" }?.let { n -> o.script = n.script } }
+            changed = true
+        }
         for (d in defaults) if (d.id !in seen && out.none { it.id == d.id }) { out.add(d.copy()); changed = true }
         if (changed) save(c, out)
         return out
@@ -457,7 +481,7 @@ object Store {
     fun save(c: Context, list: List<Cmd>) {
         val a = JSONArray()
         list.forEach { a.put(JSONObject().put("id", it.id).put("t", it.title).put("s", it.script).put("b", it.background)) }
-        sp(c).edit().putString("list", a.toString()).putInt("ver", 34)
+        sp(c).edit().putString("list", a.toString()).putInt("ver", 35)
             .putString("seen", defaults.joinToString(",") { it.id }).apply()
     }
 
