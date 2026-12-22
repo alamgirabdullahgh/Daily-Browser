@@ -70,6 +70,12 @@ object ChromeUi {
     const val CHECK_OFF = "M19,5v14H5V5h14m0,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2z"
 
     // Chromium-এ নেই এমন নিজস্ব ফাংশনের আইকন (Material)
+    const val GLOBE = CrIcons.GLOBE
+    const val EDIT = CrIcons.EDIT
+    const val BACK = CrIcons.BACK
+    const val BOLT = CrIcons.BOLT
+    const val GROUP = CrIcons.GROUP
+    const val KEY = CrIcons.KEY
     const val RECORD = "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8zM12,7c-2.76,0 -5,2.24 -5,5s2.24,5 5,5 5,-2.24 5,-5 -2.24,-5 -5,-5z"
     const val ROBOT = "M20,9V7c0,-1.1 -0.9,-2 -2,-2h-3c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5H6c-1.1,0 -2,0.9 -2,2v2c-1.66,0 -3,1.34 -3,3s1.34,3 3,3v4c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2v-4c1.66,0 3,-1.34 3,-3S21.66,9 20,9zM18,19H6V7h12V19zM9,13c-0.83,0 -1.5,-0.67 -1.5,-1.5S8.17,10 9,10s1.5,0.67 1.5,1.5S9.83,13 9,13zM15,13c-0.83,0 -1.5,-0.67 -1.5,-1.5S14.17,10 15,10s1.5,0.67 1.5,1.5S15.83,13 15,13zM8,15h8v2H8z"
     const val SEND = "M4,4.5v6l9,1.5 -9,1.5v6L22,12z"
