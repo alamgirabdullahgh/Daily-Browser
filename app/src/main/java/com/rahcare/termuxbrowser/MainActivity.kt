@@ -95,6 +95,45 @@ class MainActivity : Activity() {
     private lateinit var siteIcon: ChromeUi.PathIcon
     private lateinit var pillBox: View
     private lateinit var topBar: View
+    private var urlFocusUi: ((Boolean) -> Unit)? = null
+    private fun closeUrlFocus() {
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(address.windowToken, 0)
+        address.clearFocus()
+    }
+    private var sugBox: View? = null
+    private fun hideSuggest() { sugBox?.let { (it.parent as? ViewGroup)?.removeView(it) }; sugBox = null }
+    /** Chrome-এর মতো ঠিকানার নিচে সাজেশন: লেখাটা খোঁজা, তারপর বুকমার্ক ও ইতিহাস থেকে মিল */
+    private fun showSuggest() {
+        val typed = address.text.toString().trim()
+        val q = if (typed == curPageUrl().orEmpty()) "" else typed
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun row(icon: String, title: String, url: String?, fill: String, click: () -> Unit) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), 0, dp(8)); minimumHeight = dp(56); setOnClickListener { click() } }
+            r.addView(ChromeUi.PathIcon(this, icon, ChromeUi.ON_VAR), LinearLayout.LayoutParams(dp(24), dp(24)))
+            val txt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            fun line(t: String, sp: Float, c: Int) = TextView(this).apply { text = t; textSize = sp; setTextColor(c); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }
+            txt.addView(line(title, 16f, ChromeUi.ON_SURFACE))
+            if (url != null) txt.addView(line(url, 14f, ChromeUi.PRIMARY))
+            r.addView(txt, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
+            // ↖ চাপলে লেখাটা ঠিকানার ঘরে বসে
+            r.addView(FrameLayout(this).apply {
+                contentDescription = "Refine"
+                addView(ChromeUi.PathIcon(this@MainActivity, "M5,15h2V8.41L18.59,20 20,18.59 8.41,7H15V5H5v10z", ChromeUi.ON_VAR, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                setOnClickListener { address.setText(fill); address.setSelection(address.text.length) }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            col.addView(r, LinearLayout.LayoutParams(-1, -2))
+        }
+        if (q.isNotEmpty()) row(ChromeUi.SEARCH, q, null, q) { go(q); closeUrlFocus() }
+        val bms = Bookmarks.all(this).map { Triple(it.first, it.second, ChromeUi.STAR) }
+        val hist = History.all(this).map { Triple(it.first, it.second, ChromeUi.HISTORY) }
+        (if (q.isEmpty()) hist else bms + hist).asSequence()
+            .filter { it.second.startsWith("http") && (q.isEmpty() || it.first.contains(q, true) || it.second.contains(q, true)) }
+            .distinctBy { it.second }.take(8).forEach { m -> row(m.third, m.first.ifBlank { m.second }, m.second, m.second) { go(m.second); closeUrlFocus() } }
+        val old = sugBox as? ScrollView
+        if (col.childCount == 0) { hideSuggest(); return }
+        val sv = old ?: ScrollView(this).apply { setBackgroundColor(ChromeUi.SURFACE); isClickable = true }.also { sugBox = it; content.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        sv.removeAllViews(); sv.addView(col); sv.bringToFront()
+    }
     private lateinit var swBar: View
     private lateinit var countBox: TextView
     private lateinit var plusBtn: View
@@ -215,7 +254,14 @@ class MainActivity : Activity() {
             addView(ChromeUi.PathIcon(this@MainActivity, path, ChromeUi.ON_VAR), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             layoutParams = LinearLayout.LayoutParams(dp(w), dp(56)); setOnClickListener { click() }
         }
-        bar.addView(cBtn(ChromeUi.HOME) { openHome() })
+        val homeBtn = cBtn(ChromeUi.HOME) { openHome() }
+        bar.addView(homeBtn)
+        // ঠিকানায় চাপলে Chrome-এর মতো: বাকি বোতাম সরে, বাঁয়ে ফেরার তীর, ডানে ✕
+        val urlBack = cBtn("M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z") { closeUrlFocus() }
+        urlBack.visibility = View.GONE
+        bar.addView(urlBack)
+        val urlClear = cBtn(ChromeUi.CLOSE, 40) { address.setText("") }
+        urlClear.visibility = View.GONE
         siteIcon = ChromeUi.PathIcon(this, ChromeUi.TUNE, ChromeUi.ON_VAR, 20)
         address = EditText(this).apply {
             setSingleLine(); textSize = 16f; hint = "Search or type web address"; background = null
@@ -226,9 +272,17 @@ class MainActivity : Activity() {
                 if (a == EditorInfo.IME_ACTION_GO || (e != null && e.keyCode == KeyEvent.KEYCODE_ENTER)) { go(text.toString()); true } else false
             }
             setOnFocusChangeListener { v, f ->
+                urlFocusUi?.invoke(f)
+                if (!f) hideSuggest()
                 if (f) { (v as EditText).setText(curPageUrl().orEmpty()); v.post { v.selectAll() } } else handler.post { updateBar() }
                 addrActions.visibility = if (f && !curPageUrl().isNullOrEmpty()) View.VISIBLE else View.GONE
+                if (f) v.post { if (v.hasFocus()) showSuggest() }
             }
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(e: android.text.Editable?) { if (hasFocus()) showSuggest() }
+                override fun beforeTextChanged(x: CharSequence?, st: Int, c: Int, af: Int) {}
+                override fun onTextChanged(x: CharSequence?, st: Int, b: Int, c: Int) {}
+            })
             setOnClickListener { if (!curPageUrl().isNullOrEmpty()) addrActions.visibility = View.VISIBLE }
         }
         val pill = LinearLayout(this).apply {
@@ -238,8 +292,9 @@ class MainActivity : Activity() {
         pillBox = pill
         pill.addView(siteIcon, LinearLayout.LayoutParams(dp(20), dp(20)))
         pill.addView(address, LinearLayout.LayoutParams(0, -1, 1f))
+        pill.addView(urlClear, LinearLayout.LayoutParams(dp(40), dp(40)))
         bar.addView(pill, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(0, 0, dp(4), 0) })
-        plusBtn = cBtn(ChromeUi.ADD, 40) { newTab(null); openHome() }
+        plusBtn = cBtn(ChromeUi.ADD) { newTab(null); openHome() }
         bar.addView(plusBtn)
         deskBtn = TextView(this)   // দৃশ্যমান নয়: ডেস্কটপ সাইট এখন মেনুর চেকবক্স (Chrome-এর মতো)
         runBox = TextView(this).apply {
@@ -258,11 +313,18 @@ class MainActivity : Activity() {
             setOnClickListener { val m = this@MainActivity; if (m.overlay?.parent != null) m.hideSwitcher() else { m.overlay = null; m.showSwitcher() } }
         }
         bar.addView(countBox)
-        val dots = cBtn(ChromeUi.MORE, 44) {}
+        val dots = cBtn(ChromeUi.MORE) {}
         dots.setOnClickListener { menu(dots) }
         bar.addView(dots)
         bar.elevation = 0f
         topBar = bar
+        urlFocusUi = { f ->
+            val normal = if (f) View.GONE else View.VISIBLE
+            homeBtn.visibility = normal; countBox.visibility = normal; dots.visibility = normal
+            if (f) { plusBtn.visibility = View.GONE; runBox.visibility = View.GONE }
+            urlBack.visibility = if (f) View.VISIBLE else View.GONE
+            urlClear.visibility = urlBack.visibility
+        }
         root.addView(bar)
         // ট্যাব-গ্রিডের Chrome-ধাঁচের বার: "+ নতুন ট্যাব" বাঁয়ে, ⋮ ডানে (গ্রিড খুললে মূল বারের জায়গায় আসে)
         val sw = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ChromeUi.SURFACE); visibility = View.GONE }
@@ -989,7 +1051,7 @@ class MainActivity : Activity() {
         refreshUpdBtn()
         val t = cur ?: return
         if (!address.hasFocus()) address.setText(if (t.isHome || t.url == "about:blank") "" else if (t.jobKey != null) "⚙ " + t.title else (try { Uri.parse(t.url).host?.removePrefix("www.") } catch (_: Exception) { null } ?: t.url))
-        plusBtn.visibility = if (t.isHome) View.GONE else View.VISIBLE
+        plusBtn.visibility = if (t.isHome || address.hasFocus()) View.GONE else View.VISIBLE
         topBar.setBackgroundColor(if (t.isHome) ChromeUi.CONTAINER else ChromeUi.SURFACE)
         if (::swCount.isInitialized) swCount.text = tabs.size.toString()
         address.hint = Cs.searchBox
@@ -3565,6 +3627,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (address.hasFocus()) { closeUrlFocus(); return }
         val t = cur
         when {
             customView != null -> hideFullscreen()
