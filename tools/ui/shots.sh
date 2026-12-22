@@ -61,6 +61,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 # অ্যাপের ভেতরের পাতা (ইতিহাস / বুকমার্ক)
 app_inner(){ tap 1015 200 2; taptext "$1" 3 || echo "app menu item not found: $1" >> shots/notes.txt; shot "$2"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 app_inner "History" app-page-history
+app_inner "Find in page" app-page-find
 app_inner "Bookmarks" app-page-bookmarks
 app_inner "Downloads" app-page-downloads
 app_inner "Settings" app-page-settings
