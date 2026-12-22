@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+Copyright 2026 The Chromium Authors
+Use of this source code is governed by a BSD-style license that can be
+found in the LICENSE file.
+-->
+
+<resources>
+    <dimen name="ttc_session_pill_height">48dp</dimen>
+    <dimen name="ttc_session_pill_corner_radius">24dp</dimen>
+    <dimen name="ttc_session_pill_elevation">6dp</dimen>
+    <dimen name="ttc_session_pill_icon_size">24dp</dimen>
+    <dimen name="ttc_session_pill_padding_horizontal">16dp</dimen>
+    <dimen name="ttc_session_pill_text_margin_start">8dp</dimen>
+    <dimen name="ttc_session_pill_margin_horizontal">16dp</dimen>
+    <dimen name="ttc_session_pill_margin_bottom">16dp</dimen>
+
+    <dimen name="ttc_fre_icon_size">64dp</dimen>
+    <dimen name="ttc_fre_title_padding_top">16dp</dimen>
+    <dimen name="ttc_fre_card_margin_top">12dp</dimen>
+    <dimen name="ttc_fre_card_corner_radius">12dp</dimen>
+    <dimen name="ttc_fre_row_spacing">2dp</dimen>
+    <dimen name="ttc_fre_row_padding_horizontal">16dp</dimen>
+    <dimen name="ttc_fre_row_padding_vertical">12dp</dimen>
+    <!-- The width the row icons are drawn at; TtcFreRowIcon sets their
+         height. -->
+    <dimen name="ttc_fre_row_icon_size">20dp</dimen>
+    <dimen name="ttc_fre_row_text_margin">12dp</dimen>
+    <dimen name="ttc_fre_disclaimer_padding_vertical">12dp</dimen>
+
+    <!-- Large-screen voice plate, a floating pill. -->
+    <dimen name="ttc_voice_plate_padding_start">16dp</dimen>
+    <dimen name="ttc_voice_plate_padding_end">8dp</dimen>
+    <!-- The pause button is drawn 40dp tall within its 48dp touch target. -->
+    <dimen name="ttc_voice_plate_button_inset">4dp</dimen>
+    <dimen name="ttc_voice_plate_pause_padding_vertical">12dp</dimen>
+    <dimen name="ttc_voice_plate_button_spacing">8dp</dimen>
+    <dimen name="ttc_voice_plate_pause_width">56dp</dimen>
+    <dimen name="ttc_voice_plate_pause_padding_horizontal">16dp</dimen>
+    <dimen name="ttc_voice_plate_pause_corner_radius">20dp</dimen>
+
+    <!-- Large-screen captions, centered at the bottom of the content area. -->
+    <dimen name="ttc_captions_max_width">580dp</dimen>
+    <dimen name="ttc_captions_max_height">120dp</dimen>
+    <dimen name="ttc_captions_corner_radius">8dp</dimen>
+    <dimen name="ttc_captions_margin_bottom">32dp</dimen>
+    <dimen name="ttc_captions_margin_horizontal">16dp</dimen>
+    <dimen name="ttc_captions_padding_horizontal">16dp</dimen>
+    <dimen name="ttc_captions_padding_vertical">12dp</dimen>
+    <dimen name="ttc_captions_line_spacing">8dp</dimen>
+
+    <!-- The ring shown where the user is taken to be pointing. Big enough to
+         see at a glance, small enough to leave what is pointed at visible
+         inside it. The same size as on desktop, in
+         chrome/browser/ui/views/ttc/pointer_mark.cc. -->
+    <dimen name="ttc_pointer_mark_diameter">40dp</dimen>
+    <dimen name="ttc_pointer_mark_stroke_width">3dp</dimen>
+
+    <!-- Keycaps showing a keyboard shortcut on the TTC settings page. -->
+    <dimen name="ttc_keycap_padding_horizontal">6dp</dimen>
+    <dimen name="ttc_keycap_padding_vertical">2dp</dimen>
+    <dimen name="ttc_keycap_spacing">4dp</dimen>
+</resources>
