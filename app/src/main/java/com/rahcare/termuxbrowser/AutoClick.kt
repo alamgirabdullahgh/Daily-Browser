@@ -126,6 +126,7 @@ function press(b){try{var o={bubbles:true,cancelable:true,view:window};b.dispatc
      *  ২) "Claude wants to add a repository to this session" এবং Access = read → "Allow once"
      *  ৩) একই কার্ড, Access = push, কিন্তু Owner হুবহু alamgirabdullahgh (আপনার নিজের অ্যাকাউন্ট) → "Allow once"
      *     (অন্য কারও রিপোতে push চাইলে এটা চাপে না — আপনাকেই চাপতে হবে)
+     *  ৪) একই কার্ডে Access সারি না থাকলে: শুধু Owner alamgirabdullahgh হলে → "Allow once"
      * কার্ডের লেখা এই দুইয়ের একটাও না মিললে (কমান্ড চালানো, পুশ, মুছে ফেলা, ক্যামেরা ইত্যাদি) কিছুই চাপে না — আপনাকেই চাপতে হবে।
      * শুধু কার্ডের ভেতরের আসল বোতাম চাপে, তাই চ্যাটের লেখায় একই বাক্য থাকলেও কিছু হয় না।
      */
@@ -143,6 +144,7 @@ var push=/Access\s*:?\s*push/i.test(s),read=/Access\s*:?\s*read/i.test(s);
 if(read&&!push)return {ok:1,why:'add-repo read',click:['Allow once']};
 if(push&&OWN.test(s))return {ok:1,why:'add-repo push, own owner',click:['Allow once']};
 if(push)return {ok:0,why:'push but owner is not alamgirabdullahgh'};
+if(!/Access\s*:/i.test(s)&&OWN.test(s))return {ok:1,why:'add-repo no access row, own owner',click:['Allow once']};
 return {ok:0,why:'access type (read/push) not found in card'};}
 return {ok:0,why:'other card, never auto-clicked'};}
 function findBtn(card,label){var bs=card.querySelectorAll('button,[role=button]');for(var i=0;i<bs.length;i++){if(vis(bs[i])&&tx(bs[i])===label)return bs[i];}return null;}
