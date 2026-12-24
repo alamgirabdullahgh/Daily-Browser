@@ -681,14 +681,19 @@ class MainActivity : Activity() {
         }
         if (need.isEmpty()) { r.deny(); return }
         if ((android.Manifest.permission.CAMERA in need && !siteOn("cam")) || (android.Manifest.permission.RECORD_AUDIO in need && !siteOn("mic"))) { r.deny(); return }
+        val keys = need.map { permKey(r.origin.toString(), if (it == android.Manifest.permission.CAMERA) "cam" else "mic") }
+        val saved = if (cur?.incognito == true) emptyList() else keys.map { Store.prefs(this).getString(it, null) }
+        if (saved.any { it == "block" }) { r.deny(); return }
+        fun remember(v: String) { if (cur?.incognito != true) Store.prefs(this).edit().apply { keys.forEach { putString(it, v) } }.apply() }
+        fun allow() {
+            val missing = need.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+            if (missing.isEmpty()) r.grant(r.resources) else { pendingWebPerm = r; requestPermissions(missing.toTypedArray(), 4712) }
+        }
+        if (saved.isNotEmpty() && saved.all { it == "allow" }) { allow(); return }
         AlertDialog.Builder(this).setTitle("অনুমতি চাইছে")
             .setMessage("${r.origin.host ?: r.origin} এই সাইটটি ${names.joinToString(" ও ")} ব্যবহার করতে চায়। দেবেন?")
-            .setPositiveButton("দিন") { _, _ ->
-                val missing = need.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
-                if (missing.isEmpty()) r.grant(r.resources)
-                else { pendingWebPerm = r; requestPermissions(missing.toTypedArray(), 4712) }
-            }
-            .setNegativeButton("না") { _, _ -> r.deny() }
+            .setPositiveButton("দিন") { _, _ -> remember("allow"); allow() }
+            .setNegativeButton("না") { _, _ -> remember("block"); r.deny() }
             .setOnCancelListener { r.deny() }.show()
     }
 
@@ -1631,6 +1636,10 @@ class MainActivity : Activity() {
             row(ChromeUi.MIC, "Microphone", "mic", true, "Ask first", "Blocked"),
             row(ChromeUi.GLOBE, "Location", "geo", true, "Ask first", "Blocked"),
             row(ChromeUi.ADD_BOX, "Pop-ups and redirects", "popup", false, "Allowed", "Blocked"),
+            row(ChromeUi.SHIELD, "Third-party cookies", "cookie3", false, "Allowed", "Blocked"),
+            ChromeSettings.Row(ChromeUi.DELETE, "Reset site permissions", "${Store.prefs(this).all.keys.count { it.startsWith("perm_") }} saved choices") {
+                val p = Store.prefs(this); p.edit().apply { p.all.keys.filter { it.startsWith("perm_") }.forEach { remove(it) } }.apply(); showSiteSettings()
+            },
             ChromeSettings.Row(ChromeUi.INFO, "App permissions", "Android settings") { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) })
         hideChromePage()
         val p = ChromeSettings(this, rows, { showSettingsPage() }, Cs.siteSettings)
@@ -1654,7 +1663,9 @@ class MainActivity : Activity() {
             }.show()
     }
 
+    private fun permKey(origin: String, what: String) = "perm_${what}_${origin.trimEnd('/')}"
     private fun applyView(t: Tab) {
+        try { CookieManager.getInstance().setAcceptThirdPartyCookies(t.web, siteOn("cookie3", false)) } catch (_: Exception) {}
         try { t.web.settings.javaScriptCanOpenWindowsAutomatically = siteOn("popup", false) } catch (_: Exception) {}
         try { t.web.settings.textZoom = Store.prefs(this).getInt("textzoom", 100) } catch (_: Exception) {}
     }
@@ -1711,13 +1722,19 @@ class MainActivity : Activity() {
     // সাইট অবস্থান চাইলে: আগে ব্যবহারকারীকে জিজ্ঞেস, তারপর Android-এর অনুমতি
     private fun askGeo(origin: String, cb: GeolocationPermissions.Callback) {
         if (!siteOn("geo")) { cb.invoke(origin, false, false); return }
+        val key = permKey(origin, "geo"); val priv = cur?.incognito == true
+        val saved = if (priv) null else Store.prefs(this).getString(key, null)
+        if (saved == "block") { cb.invoke(origin, false, false); return }
+        fun remember(v: String) { if (!priv) Store.prefs(this).edit().putString(key, v).apply() }
+        fun allow() {
+            if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) cb.invoke(origin, true, false)
+            else { pendingGeo = Pair(origin, cb); requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 4713) }
+        }
+        if (saved == "allow") { allow(); return }
         AlertDialog.Builder(this).setTitle("অবস্থান জানতে চায়")
             .setMessage("${Uri.parse(origin).host ?: origin} আপনার অবস্থান জানতে চায়। দেবেন?")
-            .setPositiveButton("দিন") { _, _ ->
-                if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) cb.invoke(origin, true, false)
-                else { pendingGeo = Pair(origin, cb); requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 4713) }
-            }
-            .setNegativeButton("না") { _, _ -> cb.invoke(origin, false, false) }
+            .setPositiveButton("দিন") { _, _ -> remember("allow"); allow() }
+            .setNegativeButton("না") { _, _ -> remember("block"); cb.invoke(origin, false, false) }
             .setOnCancelListener { cb.invoke(origin, false, false) }.show()
     }
 
@@ -1968,7 +1985,28 @@ class MainActivity : Activity() {
             load = { Bookmarks.all(this).map { ChromePage.Item(it.first, it.second) } },
             onOpen = { u -> hideChromePage(); openUrl(u) },
             onRemove = { i -> Bookmarks.remove(this, i.url); refreshHomes() },
-            onClear = null, onClose = { hideChromePage() }))
+            onClear = null, onClose = { hideChromePage() }, onLong = { i, refresh -> rowMenu(i, true, refresh) }))
+    }
+
+    /** বুকমার্ক/ইতিহাসের সারিতে লম্বা চাপ */
+    private fun rowMenu(i: ChromePage.Item, bookmark: Boolean, refresh: () -> Unit) {
+        val items = mutableListOf<Pair<String, () -> Unit>>()
+        items.add("Open in new tab" to { hideChromePage(); newTab(i.url); Unit })
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) items.add("Open in Incognito tab" to { hideChromePage(); newTab(i.url, null, true); Unit })
+        items.add("Copy link" to { copyText(i.url) })
+        items.add("Share" to { shareText(i.url, i.title) })
+        if (bookmark) items.add("Edit" to { editBookmark(i, refresh) })
+        items.add("Delete" to { if (bookmark) { Bookmarks.remove(this, i.url); refreshHomes() } else History.remove(this, i.url); refresh() })
+        AlertDialog.Builder(this).setTitle(i.title.ifBlank { i.url }).setItems(items.map { it.first }.toTypedArray()) { _, n -> items[n].second() }.show()
+    }
+    private fun editBookmark(i: ChromePage.Item, refresh: () -> Unit) {
+        val name = EditText(this).apply { setText(i.title); hint = "Name"; setSingleLine() }
+        val link = EditText(this).apply { setText(i.url); hint = "URL"; setSingleLine() }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0); addView(name); addView(link) }
+        AlertDialog.Builder(this).setTitle("Edit bookmark").setView(box).setPositiveButton("Save") { _, _ ->
+            val u = link.text.toString().trim()
+            if (u.isNotEmpty()) { Bookmarks.edit(this, i.url, name.text.toString().trim(), u); refreshHomes(); refresh() }
+        }.setNegativeButton("Cancel", null).show()
     }
 
     private fun showHistory() {
@@ -1976,7 +2014,7 @@ class MainActivity : Activity() {
             load = { History.all(this).take(300).map { ChromePage.Item(it.first, it.second, it.third) } },
             onOpen = { u -> hideChromePage(); openUrl(u) },
             onRemove = { i -> History.remove(this, i.url) },
-            onClear = { History.clear(this) }, onClose = { hideChromePage() }))
+            onClear = { History.clear(this) }, onClose = { hideChromePage() }, onLong = { i, refresh -> rowMenu(i, false, refresh) }))
     }
 
     private fun printCur() {

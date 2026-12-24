@@ -35,6 +35,8 @@ object Bookmarks {
     }
 
     fun has(c: Context, url: String) = all(c).any { it.second == url }
+    /** জায়গা না বদলে নাম/ঠিকানা সম্পাদনা */
+    fun edit(c: Context, old: String, title: String, url: String) = save(c, all(c).map { if (it.second == old) Pair(title.ifBlank { url }, url) else it })
     fun add(c: Context, title: String, url: String) { if (!has(c, url)) save(c, all(c) + Pair(title.ifBlank { url }, url)) }
     fun remove(c: Context, url: String) = save(c, all(c).filter { it.second != url })
 }

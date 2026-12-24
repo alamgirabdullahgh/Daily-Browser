@@ -7,14 +7,16 @@
 - লম্বা চাপ: লিংক, ছবি, ট্যাব-সংখ্যা, ঠিকানা, সাজেশন, টাইল
 - ⋮ মেনু: নতুন ট্যাব/Incognito, History, Downloads, Bookmarks, Recent tabs, Delete browsing data, Share, Find, Translate, Add to home, Desktop site, Settings, Help
 - Settings: Search engine, Passwords, Privacy (Delete browsing data), Notifications, Default browser, Accessibility (লেখার আকার), Site settings (ক্যামেরা, মাইক, লোকেশন, পপ-আপ), Languages, Downloads, About
+- History ও Bookmarks সারিতে লম্বা চাপ (নতুন ট্যাব, Incognito, কপি, শেয়ার, বুকমার্ক সম্পাদনা, মোছা)
+- Site settings: third-party cookies, সাইটভেদে ক্যামেরা/মাইক/লোকেশনের পছন্দ মনে রাখা ও রিসেট
 - ট্যাব-তালিকা: নতুন ট্যাব, Select tabs (ডায়ালগে), Close all, টেনে সাজানো
 
 ## নেই (এই ক্রমে)
 1. ট্যাব-গ্রুপ; গ্রিডের ভেতরেই Select tabs
-2. ⋮ মেনুর সাবমেনু: Save and share, More tools
-3. Site settings: JavaScript, third-party cookies, সাইটভেদে অনুমতি
+2. ⋮ মেনু: Zoom, Open with; Save and share/More tools সাবমেনু (Chromium-এ শর্তসাপেক্ষ, আগে যাচাই)
+3. Site settings: JavaScript
 4. Settings: Homepage, Tabs, Appearance (ডার্ক থিম), Address bar, Safety check, Autofill
-5. History/Bookmarks/Downloads পর্দার ভেতরের ক্লিক (একাধিক বাছাই, ফোল্ডার, সম্পাদনা) যাচাই
+5. History/Bookmarks-এ একাধিক বাছাই ও ফোল্ডার; Downloads-এর লম্বা চাপ
 6. লিংকের Preview page, ছবি কপি ও ফাইল হিসেবে শেয়ার
 
 ## সম্ভব নয় (Android WebView-এর অ্যাপ)

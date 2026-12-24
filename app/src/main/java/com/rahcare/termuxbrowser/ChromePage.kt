@@ -34,6 +34,7 @@ class ChromePage(
     private val onShare: ((Item) -> Unit)? = null,
     private val onGear: (() -> Unit)? = null,
     private val storage: (() -> String)? = null,
+    private val onLong: ((Item, () -> Unit) -> Unit)? = null,
 ) {
     class Item(val title: String, val url: String, val whenMs: Long = 0L, val sub: String? = null, val kind: Int = 0)
 
@@ -171,6 +172,7 @@ class ChromePage(
                 m.show()
             } else x.setOnClickListener { _ -> onRemove(it); render(search.text?.toString().orEmpty()) }
             r.setOnClickListener { _ -> onOpen(it.url) }
+            if (onLong != null) r.setOnLongClickListener { _ -> onLong.invoke(it) { render(search.text?.toString().orEmpty()) }; true }
             list.addView(r, LinearLayout.LayoutParams(-1, -2))
         }
     }
