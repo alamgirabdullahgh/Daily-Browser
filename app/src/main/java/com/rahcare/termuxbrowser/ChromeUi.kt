@@ -21,6 +21,7 @@ import android.widget.TextView
 object ChromeUi {
     val SURFACE = Color.parseColor("#F9F9F9")
     val CONTAINER = Color.parseColor("#E8E8E8")
+    val OMNI_BG = Color.parseColor("#EEEEEE")
     val PRIMARY = Color.parseColor("#0E6D35")
     val ON_SURFACE = Color.parseColor("#1B1B1B")
     val ON_VAR = Color.parseColor("#474747")
@@ -33,6 +34,9 @@ object ChromeUi {
 
     // Material আইকন (24x24 ভিউপোর্ট)
     const val HOME = CrIcons.HOME
+    const val MIC = "M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17,11c0,2.76 -2.24,5 -5,5s-5,-2.24 -5,-5H5c0,3.53 2.61,6.43 6,6.92V21h2v-3.08c3.39,-0.49 6,-3.39 6,-6.92h-2z"
+    const val LENS = "M4,8V6c0,-1.1 0.9,-2 2,-2h3l1,-1h4l1,1h3c1.1,0 2,0.9 2,2v2h-2V6H6v2H4zM4,16h2v2h4v2H6c-1.1,0 -2,-0.9 -2,-2v-2zM12,9a3.5,3.5 0,1 1,0 7a3.5,3.5 0,1 1,0 -7zM18,15.5a2,2 0,1 1,0 4a2,2 0,1 1,0 -4z"
+    const val HISTORY_CLOCK = "M13,3a9,9 0,0 0,-9 9H1l3.89,3.89 0.07,0.14L9,12H6c0,-3.87 3.13,-7 7,-7s7,3.13 7,7 -3.13,7 -7,7c-1.93,0 -3.68,-0.79 -4.94,-2.06l-1.42,1.42C8.27,19.99 10.51,21 13,21a9,9 0,0 0,0 -18zM12,8v5l4.28,2.54 0.72,-1.21 -3.5,-2.08V8H12z"
     const val ADD = "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"
     const val CLOSE = CrIcons.CLOSE
     const val LOCK = "M18,8h-1V6c0,-2.76 -2.24,-5 -5,-5S7,3.24 7,6v2H6c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V10c0,-1.1 -0.9,-2 -2,-2zM9,6c0,-1.66 1.34,-3 3,-3s3,1.34 3,3v2H9V6zM12,17c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2z"

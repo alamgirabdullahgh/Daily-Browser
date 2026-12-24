@@ -102,20 +102,56 @@ class MainActivity : Activity() {
     }
     private var sugBox: View? = null
     private fun hideSuggest() { sugBox?.let { (it.parent as? ViewGroup)?.removeView(it) }; sugBox = null }
-    /** Chrome-এর মতো ঠিকানার নিচে সাজেশন: লেখাটা খোঁজা, তারপর বুকমার্ক ও ইতিহাস থেকে মিল */
+    private val sugCache = HashMap<String, List<String>>()
+    private val sugAsked = HashSet<String>()
+    /** Google-এর খোঁজার সাজেশন; উত্তর এলে তালিকা নতুন করে সাজে। ইনকগনিটোতে কিছু পাঠানো হয় না */
+    private fun webSuggest(q: String): List<String> {
+        if (q.length < 2 || cur?.incognito == true) return emptyList()
+        sugCache[q]?.let { return it }
+        if (sugAsked.add(q)) Thread {
+            val res = try {
+                val c = java.net.URL("https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q=" + java.net.URLEncoder.encode(q, "UTF-8")).openConnection()
+                c.connectTimeout = 4000; c.readTimeout = 4000
+                val arr = org.json.JSONArray(c.getInputStream().bufferedReader().use { it.readText() }).getJSONArray(1)
+                (0 until arr.length()).map { arr.getString(it) }
+            } catch (_: Exception) { null }
+            handler.post { if (res == null) sugAsked.remove(q) else { sugCache[q] = res; if (address.hasFocus()) showSuggest() } }
+        }.start()
+        return emptyList()
+    }
+    /** "এই পাতার সাথে সম্পর্কিত" খোঁজার শব্দ: শিরোনামের প্রথম অংশ। ব্যক্তিগত সাইটের শিরোনাম বাইরে পাঠানো হয় না */
+    private fun relatedQuery(page: String): String {
+        val host = android.net.Uri.parse(page).host.orEmpty()
+        if (!page.startsWith("http") || listOf("claude.ai", "github.com", "mail.google.com", "accounts.google.com", "drive.google.com", "docs.google.com", "127.0.0.1", "localhost").any { host == it || host.endsWith(".$it") }) return ""
+        return cur?.title.orEmpty().split(" - ", " | ", " · ", " — ", ": ").first().trim().split(" ").take(3).joinToString(" ").lowercase()
+    }
+    private fun searchTerm(u: String): String? = try {
+        val x = android.net.Uri.parse(u)
+        if (x.host.orEmpty().removePrefix("www.").startsWith("google.") && x.path == "/search") x.getQueryParameter("q")?.trim()?.ifBlank { null } else null
+    } catch (_: Exception) { null }
+
+    /** ঠিকানায় চাপলে Chrome-এর পর্দা: বর্তমান পাতার কার্ড, বেশি দেখা সাইট, সম্পর্কিত খোঁজ, সাম্প্রতিক খোঁজ; লিখলে সাজেশন */
     private fun showSuggest() {
         val typed = address.text.toString().trim()
-        val q = if (typed == curPageUrl().orEmpty()) "" else typed
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val page = curPageUrl().orEmpty()
+        val q = if (typed == page) "" else typed
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, dp(8), dp(16)) }
         fun pretty(u: String) = u.removePrefix("https://").removePrefix("http://").removePrefix("www.").removeSuffix("/")
         fun line(t: String, sp: Float, c: Int) = TextView(this).apply { text = t; textSize = sp; setTextColor(c); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }
         fun action(path: String, desc: String, click: () -> Unit) = FrameLayout(this).apply {
             contentDescription = desc
-            addView(ChromeUi.PathIcon(this@MainActivity, path, ChromeUi.ON_VAR, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            addView(ChromeUi.PathIcon(this@MainActivity, path, ChromeUi.ON_SURFACE, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
             setOnClickListener { click() }
         }
+        var group: LinearLayout? = null
+        fun newGroup(title: String?) {
+            group = null
+            if (title != null) col.addView(line(title, 14f, ChromeUi.ON_VAR).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, 0, 0) }, LinearLayout.LayoutParams(-1, dp(40)))
+        }
         fun row(icon: String, host: String?, title: String, url: String?, actions: List<View>, click: () -> Unit) {
-            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), 0, dp(8)); minimumHeight = dp(56); setOnClickListener { click() } }
+            val g = group ?: LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = bg(ChromeUi.SURFACE, 16); clipToOutline = true }.also { group = it; col.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) }) }
+            if (g.childCount > 0) g.addView(View(this).apply { setBackgroundColor(ChromeUi.CONTAINER) }, LinearLayout.LayoutParams(-1, dp(1)))
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(8), dp(4), dp(8)); minimumHeight = dp(56); setOnClickListener { click() } }
             val fav = host?.let { Fav.get(this, it) }
             if (fav != null) r.addView(android.widget.ImageView(this).apply { setImageBitmap(fav) }, LinearLayout.LayoutParams(dp(24), dp(24)))
             else r.addView(ChromeUi.PathIcon(this, icon, ChromeUi.ON_VAR), LinearLayout.LayoutParams(dp(24), dp(24)))
@@ -124,26 +160,71 @@ class MainActivity : Activity() {
             if (url != null) txt.addView(line(url, 14f, ChromeUi.PRIMARY))
             r.addView(txt, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
             actions.forEach { r.addView(it, LinearLayout.LayoutParams(dp(44), dp(48))) }
-            col.addView(r, LinearLayout.LayoutParams(-1, -2))
+            g.addView(r, LinearLayout.LayoutParams(-1, -2))
         }
         fun refine(fill: String) = action(ChromeUi.REFINE, "Refine") { address.setText(fill); address.setSelection(address.text.length) }
-        val page = curPageUrl().orEmpty()
-        // বর্তমান পাতার সারি: লোগো, শিরোনাম, ঠিকানা আর শেয়ার/কপি/সম্পাদনা (Chrome-এর মতো)
-        if (q.isEmpty() && page.startsWith("http")) row(ChromeUi.GLOBE, android.net.Uri.parse(page).host, cur?.title.orEmpty().ifBlank { pretty(page) }, pretty(page), listOf(
-            action(ChromeUi.SHARE, "Share") { shareText(page) },
-            action(ChromeUi.COPY, "Copy link") { copyText(page) },
-            action(ChromeUi.EDIT, "Edit") { address.setText(page); address.setSelection(address.text.length) })) { go(page); closeUrlFocus() }
-        if (q.isNotEmpty()) row(ChromeUi.SEARCH, null, q, null, listOf(refine(q))) { go(q); closeUrlFocus() }
-        val bms = Bookmarks.all(this).map { Triple(it.first, it.second, ChromeUi.STAR) }
-        val hist = History.all(this).map { Triple(it.first, it.second, ChromeUi.GLOBE) }
-        (if (q.isEmpty()) hist else bms + hist).asSequence()
-            .filter { it.second.startsWith("http") && it.second != page && (q.isEmpty() || it.first.contains(q, true) || it.second.contains(q, true)) }
-            .distinctBy { it.first.ifBlank { it.second } + "\n" + android.net.Uri.parse(it.second).host }
-            .take(8).forEach { m -> row(m.third, android.net.Uri.parse(m.second).host, m.first.ifBlank { pretty(m.second) }, pretty(m.second), listOf(refine(m.second))) { go(m.second); closeUrlFocus() } }
+        fun open(x: String) { go(x); closeUrlFocus() }
+        fun searchRow(icon: String, x: String) = row(icon, null, x, null, listOf(refine(x))) { open(x) }
+        val history = History.all(this)
+
+        if (q.isEmpty()) {
+            if (page.startsWith("http")) row(ChromeUi.GLOBE, android.net.Uri.parse(page).host, cur?.title.orEmpty().ifBlank { pretty(page) }, pretty(page), listOf(
+                action(ChromeUi.SHARE, "Share") { shareText(page) },
+                action(ChromeUi.COPY, "Copy link") { copyText(page) },
+                action(ChromeUi.EDIT, "Edit") { address.setText(page); address.setSelection(address.text.length) })) { open(page) }
+            // বেশি দেখা সাইটের সারি
+            val top = history.filter { it.second.startsWith("http") && searchTerm(it.second) == null }
+                .groupBy { android.net.Uri.parse(it.second).host.orEmpty() }.entries.filter { it.key.isNotEmpty() }
+                .sortedByDescending { it.value.size }.take(8)
+            if (top.isNotEmpty()) {
+                val tiles = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                top.forEach { e ->
+                    val best = e.value.groupingBy { it.second }.eachCount().maxByOrNull { it.value }!!.key
+                    val name = e.value.first { it.second == best }.first.ifBlank { e.key }
+                    val tile = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setOnClickListener { open(best) } }
+                    val circle = FrameLayout(this).apply { background = bg(ChromeUi.SURFACE, 24) }
+                    val fav = Fav.get(this, e.key)
+                    val ic: View = if (fav != null) android.widget.ImageView(this).apply { setImageBitmap(fav) } else ChromeUi.PathIcon(this, ChromeUi.GLOBE, ChromeUi.ON_VAR)
+                    circle.addView(ic, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+                    tile.addView(circle, LinearLayout.LayoutParams(dp(48), dp(48)))
+                    tile.addView(line(name, 12f, ChromeUi.ON_VAR).apply { gravity = Gravity.CENTER; setPadding(dp(4), dp(6), dp(4), 0) }, LinearLayout.LayoutParams(-1, -2))
+                    tiles.addView(tile, LinearLayout.LayoutParams(dp(76), -2))
+                }
+                col.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tiles) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(4) })
+            }
+            val rel = webSuggest(relatedQuery(page)).take(8)
+            if (rel.isNotEmpty()) { newGroup("Related to this page"); rel.forEach { searchRow(ChromeUi.SEARCH, it) } }
+            val recent = history.mapNotNull { searchTerm(it.second) }.distinct().take(5)
+            if (recent.isNotEmpty()) { newGroup("Recent searches"); recent.forEach { searchRow(ChromeUi.HISTORY_CLOCK, it) } }
+        } else {
+            searchRow(ChromeUi.SEARCH, q)
+            // ঠিকানা লিখলে তা বাইরে পাঠানো হয় না
+            if (!q.contains("://") && !(q.contains('.') && !q.contains(' '))) webSuggest(q).filter { it != q }.take(5).forEach { searchRow(ChromeUi.SEARCH, it) }
+            val bms = Bookmarks.all(this).map { Triple(it.first, it.second, ChromeUi.STAR) }
+            val hist = history.map { Triple(it.first, it.second, ChromeUi.GLOBE) }
+            (bms + hist).asSequence()
+                .filter { it.second.startsWith("http") && it.second != page && searchTerm(it.second) == null && (it.first.contains(q, true) || it.second.contains(q, true)) }
+                .distinctBy { it.first.ifBlank { it.second } + "\n" + android.net.Uri.parse(it.second).host }
+                .take(6).forEach { m -> row(m.third, android.net.Uri.parse(m.second).host, m.first.ifBlank { pretty(m.second) }, pretty(m.second), listOf(refine(m.second))) { open(m.second) } }
+        }
         val old = sugBox as? ScrollView
         if (col.childCount == 0) { hideSuggest(); return }
-        val sv = old ?: ScrollView(this).apply { setBackgroundColor(ChromeUi.SURFACE); isClickable = true }.also { sugBox = it; content.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        val keep = old?.scrollY ?: 0
+        val sv = old ?: ScrollView(this).apply { setBackgroundColor(ChromeUi.OMNI_BG); isClickable = true }.also { sugBox = it; content.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         sv.removeAllViews(); sv.addView(col); sv.bringToFront()
+        sv.post { sv.scrollTo(0, keep) }
+    }
+
+    /** ঠিকানা-বারের মাইক: ফোনের কথা-চেনা পর্দা, ফল সরাসরি খোঁজে যায় */
+    private fun omniVoice() {
+        try {
+            startActivityForResult(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM), 4712)
+        } catch (_: Exception) { Toast.makeText(this, "ফোনে ভয়েস-সার্চ পাওয়া যায়নি", Toast.LENGTH_SHORT).show() }
+    }
+    private fun omniLens() {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("googleapp://lens"))); closeUrlFocus() }
+        catch (_: Exception) { Toast.makeText(this, "Google Lens পাওয়া যায়নি", Toast.LENGTH_SHORT).show() }
     }
     private lateinit var swBar: View
     private lateinit var countBox: TextView
@@ -277,22 +358,33 @@ class MainActivity : Activity() {
         val urlClear = cBtn(ChromeUi.CLOSE, 40) { address.setText("") }
         urlClear.visibility = View.GONE
         siteIcon = ChromeUi.PathIcon(this, ChromeUi.TUNE, ChromeUi.ON_VAR, 20)
+        val urlPlus = cBtn(ChromeUi.ADD, 40) { closeUrlFocus(); newTab(null); openHome() }
+        val urlMic = cBtn(ChromeUi.MIC, 44) { omniVoice() }
+        val urlLens = cBtn(ChromeUi.LENS, 44) { omniLens() }
+        listOf(urlPlus, urlMic, urlLens).forEach { it.visibility = View.GONE }
+        fun urlButtons() {
+            val f = address.hasFocus(); val empty = address.text.isEmpty()
+            urlPlus.visibility = if (f) View.VISIBLE else View.GONE
+            urlMic.visibility = if (f && empty) View.VISIBLE else View.GONE
+            urlLens.visibility = urlMic.visibility
+            urlClear.visibility = if (f && !empty) View.VISIBLE else View.GONE
+        }
         address = EditText(this).apply {
             setSingleLine(); textSize = 16f; hint = "Search or type web address"; background = null
             setTextColor(ChromeUi.ON_SURFACE); setHintTextColor(Color.parseColor("#6F7881"))
             setPadding(dp(10), 0, dp(14), 0); imeOptions = EditorInfo.IME_ACTION_GO
             inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI or android.text.InputType.TYPE_CLASS_TEXT
             setOnEditorActionListener { _, a, e ->
-                if (a == EditorInfo.IME_ACTION_GO || (e != null && e.keyCode == KeyEvent.KEYCODE_ENTER)) { go(text.toString()); true } else false
+                if (a == EditorInfo.IME_ACTION_GO || (e != null && e.keyCode == KeyEvent.KEYCODE_ENTER)) { if (text.isNotBlank()) go(text.toString()); true } else false
             }
             setOnFocusChangeListener { v, f ->
                 urlFocusUi?.invoke(f)
                 if (!f) hideSuggest()
-                if (f) { (v as EditText).setText(curPageUrl().orEmpty()); v.post { v.selectAll() } } else handler.post { updateBar() }
+                if (f) { (v as EditText).setText(""); v.hint = "Search Google or type URL" } else handler.post { updateBar() }
                                 if (f) v.post { if (v.hasFocus()) showSuggest() }
             }
             addTextChangedListener(object : android.text.TextWatcher {
-                override fun afterTextChanged(e: android.text.Editable?) { if (hasFocus()) showSuggest() }
+                override fun afterTextChanged(e: android.text.Editable?) { if (hasFocus()) { urlButtons(); showSuggest() } }
                 override fun beforeTextChanged(x: CharSequence?, st: Int, c: Int, af: Int) {}
                 override fun onTextChanged(x: CharSequence?, st: Int, b: Int, c: Int) {}
             })
@@ -302,9 +394,12 @@ class MainActivity : Activity() {
             background = bg(ChromeUi.CONTAINER, 22); setPadding(dp(14), 0, 0, 0)
         }
         pillBox = pill
+        pill.addView(urlPlus, LinearLayout.LayoutParams(dp(40), dp(40)))
         pill.addView(siteIcon, LinearLayout.LayoutParams(dp(20), dp(20)))
         pill.addView(address, LinearLayout.LayoutParams(0, -1, 1f))
         pill.addView(urlClear, LinearLayout.LayoutParams(dp(40), dp(40)))
+        pill.addView(urlMic, LinearLayout.LayoutParams(dp(44), dp(40)))
+        pill.addView(urlLens, LinearLayout.LayoutParams(dp(44), dp(40)))
         bar.addView(pill, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(0, 0, dp(4), 0) })
         plusBtn = cBtn(ChromeUi.ADD) { newTab(null); openHome() }
         bar.addView(plusBtn)
@@ -334,8 +429,14 @@ class MainActivity : Activity() {
             val normal = if (f) View.GONE else View.VISIBLE
             homeBtn.visibility = normal; countBox.visibility = normal; dots.visibility = normal
             if (f) { plusBtn.visibility = View.GONE; runBox.visibility = View.GONE }
-            urlBack.visibility = if (f) View.VISIBLE else View.GONE
-            urlClear.visibility = urlBack.visibility
+            bar.setBackgroundColor(if (f) ChromeUi.OMNI_BG else ChromeUi.SURFACE)
+            bar.setPadding(if (f) dp(8) else 0, 0, if (f) dp(8) else dp(6), 0)
+            pill.background = if (f) bg(ChromeUi.SURFACE, 16) else bg(ChromeUi.CONTAINER, 22)
+            pill.setPadding(if (f) dp(4) else dp(14), 0, 0, 0)
+            (pill.layoutParams as LinearLayout.LayoutParams).apply { height = dp(if (f) 48 else 40); rightMargin = if (f) 0 else dp(4) }
+            pill.requestLayout()
+            if (f) siteIcon.visibility = View.GONE
+            urlButtons()
         }
         root.addView(bar)
         // ট্যাব-গ্রিডের Chrome-ধাঁচের বার: "+ নতুন ট্যাব" বাঁয়ে, ⋮ ডানে (গ্রিড খুললে মূল বারের জায়গায় আসে)
@@ -483,6 +584,11 @@ class MainActivity : Activity() {
     override fun onActivityResult(rc: Int, res: Int, data: Intent?) {
         super.onActivityResult(rc, res, data)
         if (Macro.onResult(this, rc, res, data)) return
+        if (rc == 4712) {
+            val said = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (res == RESULT_OK && !said.isNullOrBlank()) { go(said); closeUrlFocus() }
+            return
+        }
         if (rc == 4711) {
             val cb = fileCb; fileCb = null
             if (cb == null) return
@@ -1060,8 +1166,8 @@ class MainActivity : Activity() {
         plusBtn.visibility = if (t.isHome || address.hasFocus()) View.GONE else View.VISIBLE
         topBar.setBackgroundColor(if (t.isHome) ChromeUi.CONTAINER else ChromeUi.SURFACE)
         if (::swCount.isInitialized) swCount.text = tabs.size.toString()
-        address.hint = Cs.searchBox
-        siteIcon.visibility = if (t.isHome || t.url == "about:blank") View.GONE else View.VISIBLE
+        if (!address.hasFocus()) address.hint = Cs.searchBox
+        siteIcon.visibility = if (address.hasFocus() || t.isHome || t.url == "about:blank") View.GONE else View.VISIBLE
         siteIcon.setPath(ChromeUi.TUNE)
         if (!address.hasFocus()) pillBox.visibility = if (t.isHome) View.INVISIBLE else View.VISIBLE   // Chrome-এর NTP-তে ওপরে ঠিকানা-বার নেই
         refreshDeskBtn()
