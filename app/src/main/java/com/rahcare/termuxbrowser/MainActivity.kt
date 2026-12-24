@@ -365,7 +365,7 @@ class MainActivity : Activity() {
             addView(ChromeUi.PathIcon(this@MainActivity, path, ChromeUi.ON_VAR), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
             layoutParams = LinearLayout.LayoutParams(dp(w), dp(56)); setOnClickListener { click() }
         }
-        val homeBtn = cBtn(ChromeUi.HOME) { openHome() }
+        val homeBtn = cBtn(ChromeUi.HOME) { val h = Store.prefs(this).getString("homepage", "").orEmpty(); if (h.isEmpty()) openHome() else go(h) }
         bar.addView(homeBtn)
         // ঠিকানায় চাপলে Chrome-এর মতো: বাকি বোতাম সরে, বাঁয়ে ফেরার তীর, ডানে ✕
         val urlBack = cBtn(ChromeUi.BACK) { closeUrlFocus() }
@@ -1956,6 +1956,16 @@ class MainActivity : Activity() {
             }.setNegativeButton("Cancel", null).show()
     }
 
+    /** Chrome-এর Homepage সেটিং: হোম বোতাম কোথায় যাবে */
+    private fun editHomepage() {
+        val box = EditText(this).apply { setText(Store.prefs(this@MainActivity).getString("homepage", "")); hint = "Enter web address"; setSingleLine() }
+        fun save(v: String) { Store.prefs(this).edit().putString("homepage", v).apply(); hideChromePage(); showSettingsPage() }
+        AlertDialog.Builder(this).setTitle("Homepage").setView(box)
+            .setPositiveButton("Save") { _, _ -> save(box.text.toString().trim()) }
+            .setNeutralButton("New tab page") { _, _ -> save("") }
+            .setNegativeButton("Cancel", null).show()
+    }
+
     private fun showSettingsPage() {
         val ver = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
         fun open(action: String, pkg: Boolean = false) = try {
@@ -1969,6 +1979,7 @@ class MainActivity : Activity() {
             ChromeSettings.Row(ChromeUi.BELL, Cs.notifications, null) { open("android.settings.APP_NOTIFICATION_SETTINGS", true) },
             ChromeSettings.Row(ChromeUi.GLOBE, Cs.defaultBrowser, null) { open("android.settings.MANAGE_DEFAULT_APPS_SETTINGS") },
             ChromeSettings.Row("", Cs.advanced, null) {},
+            ChromeSettings.Row(ChromeUi.HOME, "Homepage", Store.prefs(this).getString("homepage", "").orEmpty().ifEmpty { "New tab page" }) { editHomepage() },
             ChromeSettings.Row(ChromeUi.TUNE, Cs.accessibility, null) { pickTextSize() },
             ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { showSiteSettings() },
             ChromeSettings.Row(ChromeUi.TRANSLATE, Cs.languages, null) { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) },
@@ -1990,19 +2001,21 @@ class MainActivity : Activity() {
             load = { Bookmarks.all(this).map { ChromePage.Item(it.first, it.second) } },
             onOpen = { u -> hideChromePage(); openUrl(u) },
             onRemove = { i -> Bookmarks.remove(this, i.url); refreshHomes() },
-            onClear = null, onClose = { hideChromePage() }, onLong = { i, refresh -> rowMenu(i, true, refresh) }))
+            onClear = null, onClose = { hideChromePage() }, onSelection = { sel, done -> selectionMenu(sel, true, done) }))
     }
 
-    /** বুকমার্ক/ইতিহাসের সারিতে লম্বা চাপ */
-    private fun rowMenu(i: ChromePage.Item, bookmark: Boolean, refresh: () -> Unit) {
+    /** বুকমার্ক/ইতিহাসে বাছাই করা সারিগুলোর কাজ */
+    private fun selectionMenu(sel: List<ChromePage.Item>, bookmark: Boolean, done: () -> Unit) {
+        if (sel.isEmpty()) return
+        val urls = sel.map { it.url }.distinct()
         val items = mutableListOf<Pair<String, () -> Unit>>()
-        items.add("Open in new tab" to { hideChromePage(); newTab(i.url); Unit })
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) items.add("Open in Incognito tab" to { hideChromePage(); newTab(i.url, null, true); Unit })
-        items.add("Copy link" to { copyText(i.url) })
-        items.add("Share" to { shareText(i.url, i.title) })
-        if (bookmark) items.add("Edit" to { editBookmark(i, refresh) })
-        items.add("Delete" to { if (bookmark) { Bookmarks.remove(this, i.url); refreshHomes() } else History.remove(this, i.url); refresh() })
-        AlertDialog.Builder(this).setTitle(i.title.ifBlank { i.url }).setItems(items.map { it.first }.toTypedArray()) { _, n -> items[n].second() }.show()
+        items.add("Open in new tab" to { hideChromePage(); urls.forEach { newTab(it) } })
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) items.add("Open in Incognito tab" to { hideChromePage(); urls.forEach { newTab(it, null, true) } })
+        items.add("Copy link" to { copyText(urls.joinToString("\n")); done() })
+        items.add("Share" to { shareText(urls.joinToString("\n")); done() })
+        if (bookmark && sel.size == 1) items.add("Edit" to { editBookmark(sel[0], done) })
+        items.add("Delete" to { urls.forEach { if (bookmark) Bookmarks.remove(this, it) else History.remove(this, it) }; if (bookmark) refreshHomes(); done() })
+        AlertDialog.Builder(this).setTitle("${sel.size} selected").setItems(items.map { it.first }.toTypedArray()) { _, n -> items[n].second() }.show()
     }
     private fun editBookmark(i: ChromePage.Item, refresh: () -> Unit) {
         val name = EditText(this).apply { setText(i.title); hint = "Name"; setSingleLine() }
@@ -2019,7 +2032,7 @@ class MainActivity : Activity() {
             load = { History.all(this).take(300).map { ChromePage.Item(it.first, it.second, it.third) } },
             onOpen = { u -> hideChromePage(); openUrl(u) },
             onRemove = { i -> History.remove(this, i.url) },
-            onClear = { History.clear(this) }, onClose = { hideChromePage() }, onLong = { i, refresh -> rowMenu(i, false, refresh) }))
+            onClear = { History.clear(this) }, onClose = { hideChromePage() }, onSelection = { sel, done -> selectionMenu(sel, false, done) }))
     }
 
     private fun printCur() {
@@ -3975,6 +3988,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
             chromeSettings != null -> hideChromePage()
             chromePage != null -> { if (chromePage?.handleBack() != true) hideChromePage() }
             findBar.visibility == View.VISIBLE -> closeFind()
+            overlay != null && picked != null -> { picked = null; showSwitcher() }
             overlay != null -> hideSwitcher()
             t != null && t.web.canGoBack() -> t.web.goBack()
             // ক্রোমের মতো: ইতিহাস শেষ হলে, যে ট্যাব থেকে খুলেছিল সেখানে ফেরা (ওয়ার্কস্পেস ট্যাব বন্ধ না করে রাখি, কাজ চলতে পারে)

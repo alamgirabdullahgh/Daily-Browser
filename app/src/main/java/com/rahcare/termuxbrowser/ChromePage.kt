@@ -34,7 +34,7 @@ class ChromePage(
     private val onShare: ((Item) -> Unit)? = null,
     private val onGear: (() -> Unit)? = null,
     private val storage: (() -> String)? = null,
-    private val onLong: ((Item, () -> Unit) -> Unit)? = null,
+    private val onSelection: ((List<Item>, () -> Unit) -> Unit)? = null,
 ) {
     class Item(val title: String, val url: String, val whenMs: Long = 0L, val sub: String? = null, val kind: Int = 0)
 
@@ -46,6 +46,10 @@ class ChromePage(
     private val search = EditText(a)
     private val titleView = tv(title, 22f, ChromeUi.ON_SURFACE)
     private var searching = false
+    private val selected = LinkedHashSet<String>()
+    private var moreBtn: View? = null
+    private fun key(i: Item) = "${i.whenMs} ${i.url}"
+    private fun endSelection() { selected.clear(); render(search.text?.toString().orEmpty()) }
     private var filter = 0   // 0 All, 1 Audio, 2 Images, 3 Other
 
     init {
@@ -58,7 +62,10 @@ class ChromePage(
             ChromeUi.PathIcon(a, path, tint).apply { contentDescription = desc; setPadding(dp(12), dp(12), dp(12), dp(12)); setOnClickListener { click() } }
         if (downloads) row.addView(ic(ChromeUi.SETTINGS, "Settings", ChromeUi.ON_SURFACE) { onGear?.invoke() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         row.addView(ic(ChromeUi.SEARCH, "Search", ChromeUi.ON_SURFACE) { toggleSearch(true) }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        row.addView(ic(ChromeUi.CLOSE, "Close", ChromeUi.ON_SURFACE) { if (searching) toggleSearch(false) else onClose() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(12) })
+        moreBtn = ic(ChromeUi.MORE, "Selection options", ChromeUi.ON_SURFACE) { onSelection?.invoke(load().filter { key(it) in selected }) { endSelection() } }.also {
+            it.visibility = View.GONE; row.addView(it, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }
+        row.addView(ic(ChromeUi.CLOSE, "Close", ChromeUi.ON_SURFACE) { if (selected.isNotEmpty()) endSelection() else if (searching) toggleSearch(false) else onClose() }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(12) })
         search.apply {
             hint = if (title == Cs.history) Cs.searchHistory else if (title == Cs.bookmarks) Cs.searchBookmarks else "Search $title"
             setSingleLine(); textSize = 18f; setTextColor(ChromeUi.ON_SURFACE); background = null
@@ -86,7 +93,7 @@ class ChromePage(
         if (on) { search.requestFocus(); imm.showSoftInput(search, 0) } else { search.setText(""); imm.hideSoftInputFromWindow(search.windowToken, 0) }
     }
 
-    fun handleBack(): Boolean { if (searching) { toggleSearch(false); return true }; return false }
+    fun handleBack(): Boolean { if (selected.isNotEmpty()) { endSelection(); return true }; if (searching) { toggleSearch(false); return true }; return false }
 
     private fun dayLabel(ms: Long): String {
         val now = Calendar.getInstance(); val d = Calendar.getInstance().apply { timeInMillis = ms }
@@ -114,6 +121,10 @@ class ChromePage(
 
     private fun render(q: String) {
         list.removeAllViews()
+        titleView.text = if (selected.isEmpty()) title else "${selected.size} selected"
+        moreBtn?.visibility = if (selected.isEmpty()) View.GONE else View.VISIBLE
+        // খোঁজার সময় বাছাই চললে গোনাটা দেখা যায়
+        if (searching) { titleView.visibility = if (selected.isEmpty()) View.INVISIBLE else View.VISIBLE; search.visibility = if (selected.isEmpty()) View.VISIBLE else View.GONE }
         if (downloads) {
             storage?.let { st -> list.addView(tv(st(), 14f, ChromeUi.ON_VAR).apply { setPadding(dp(16), dp(2), dp(16), dp(14)) }) }
             list.addView(divider(), LinearLayout.LayoutParams(-1, dp(1)))
@@ -171,8 +182,11 @@ class ChromePage(
                 m.setOnMenuItemClickListener { mi -> if (mi.itemId == 1) onShare?.invoke(it) else { onRemove(it); render(search.text?.toString().orEmpty()) }; true }
                 m.show()
             } else x.setOnClickListener { _ -> onRemove(it); render(search.text?.toString().orEmpty()) }
-            r.setOnClickListener { _ -> onOpen(it.url) }
-            if (onLong != null) r.setOnLongClickListener { _ -> onLong.invoke(it) { render(search.text?.toString().orEmpty()) }; true }
+            fun toggle() { if (!selected.remove(key(it))) selected.add(key(it)); render(search.text?.toString().orEmpty()) }
+            if (key(it) in selected) r.setBackgroundColor(ChromeUi.CHIP_SEL)
+            if (selected.isNotEmpty()) x.visibility = View.INVISIBLE
+            r.setOnClickListener { _ -> if (selected.isEmpty()) onOpen(it.url) else toggle() }
+            if (onSelection != null) r.setOnLongClickListener { _ -> toggle(); true }
             list.addView(r, LinearLayout.LayoutParams(-1, -2))
         }
     }
