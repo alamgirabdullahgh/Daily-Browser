@@ -34,6 +34,21 @@ object Bookmarks {
         sp(c).edit().putString("bm", a.toString()).apply()
     }
 
+    private fun folderMap(c: Context) = try { JSONObject(sp(c).getString("bmf", "{}")!!) } catch (_: Exception) { JSONObject() }
+    fun folderOf(c: Context, url: String): String = folderMap(c).optString(url, "")
+    fun folders(c: Context): List<String> = try { val a = JSONArray(sp(c).getString("bmdirs", "[]")); (0 until a.length()).map { a.getString(it) } } catch (_: Exception) { emptyList() }
+    /** folder খালি মানে মূল তালিকা */
+    fun move(c: Context, urls: List<String>, folder: String) {
+        val m = folderMap(c); urls.forEach { if (folder.isEmpty()) m.remove(it) else m.put(it, folder) }
+        val dirs = if (folder.isEmpty() || folder in folders(c)) folders(c) else folders(c) + folder
+        sp(c).edit().putString("bmf", m.toString()).putString("bmdirs", JSONArray(dirs).toString()).apply()
+    }
+    /** ফোল্ডার মুছলে ভেতরের বুকমার্ক মূল তালিকায় ফেরে */
+    fun removeFolder(c: Context, name: String) {
+        move(c, all(c).map { it.second }.filter { folderOf(c, it) == name }, "")
+        sp(c).edit().putString("bmdirs", JSONArray(folders(c).filter { it != name }).toString()).apply()
+    }
+
     fun has(c: Context, url: String) = all(c).any { it.second == url }
     /** জায়গা না বদলে নাম/ঠিকানা সম্পাদনা */
     fun edit(c: Context, old: String, title: String, url: String) = save(c, all(c).map { if (it.second == old) Pair(title.ifBlank { url }, url) else it })

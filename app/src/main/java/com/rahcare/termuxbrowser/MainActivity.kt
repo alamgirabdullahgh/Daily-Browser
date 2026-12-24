@@ -957,7 +957,7 @@ class MainActivity : Activity() {
                 h.cancel()
                 if (e.url == v.url) v.loadDataWithBaseURL(e.url, Browse.errorHtml(e.url, "সংযোগ নিরাপদ নয় (SSL): সাইটের সার্টিফিকেট যাচাই করা যায়নি"), "text/html", "utf-8", e.url)
             }
-            override fun onPageStarted(v: WebView, u: String, f: Bitmap?) { if (t.sleepUrl.isNotEmpty() && u.startsWith("about:blank")) return; t.url = u; if (t.navLog.lastOrNull()?.contains(u.take(90)) != true) navNote(t, "লোড", u); if (t === cur) { if (address.text.isNullOrEmpty()) releaseBar(); updateBar() } }
+            override fun onPageStarted(v: WebView, u: String, f: Bitmap?) { if (t.sleepUrl.isNotEmpty() && u.startsWith("about:blank")) return; t.url = u; applyJs(t, u); if (t.navLog.lastOrNull()?.contains(u.take(90)) != true) navNote(t, "লোড", u); if (t === cur) { if (address.text.isNullOrEmpty()) releaseBar(); updateBar() } }
             override fun onPageFinished(v: WebView, u: String) {
                 if (t.sleepUrl.isNotEmpty() && u.startsWith("about:blank")) return
                 if (v.title != Browse.ERR_TITLE) t.errUrl = null
@@ -1636,6 +1636,7 @@ class MainActivity : Activity() {
             row(ChromeUi.MIC, "Microphone", "mic", true, "Ask first", "Blocked"),
             row(ChromeUi.GLOBE, "Location", "geo", true, "Ask first", "Blocked"),
             row(ChromeUi.ADD_BOX, "Pop-ups and redirects", "popup", false, "Allowed", "Blocked"),
+            row(ChromeUi.TUNE, "JavaScript", "js", true, "Allowed", "Blocked"),
             row(ChromeUi.SHIELD, "Third-party cookies", "cookie3", false, "Allowed", "Blocked"),
             ChromeSettings.Row(ChromeUi.DELETE, "Reset site permissions", "${Store.prefs(this).all.keys.count { it.startsWith("perm_") }} saved choices") {
                 val p = Store.prefs(this); p.edit().apply { p.all.keys.filter { it.startsWith("perm_") }.forEach { remove(it) } }.apply(); showSiteSettings()
@@ -1669,7 +1670,12 @@ class MainActivity : Activity() {
     }
 
     private fun permKey(origin: String, what: String) = "perm_${what}_${origin.trimEnd('/')}"
+    private fun applyJs(t: Tab, u: String) {
+        val web = (u.startsWith("http://") || u.startsWith("https://")) && !u.startsWith(Home.BASE) && !u.startsWith("https://appassets.androidplatform.net")
+        t.web.settings.javaScriptEnabled = !web || t.site != null || t.jobKey != null || siteOn("js", true)
+    }
     private fun applyView(t: Tab) {
+        applyJs(t, t.url)
         try { CookieManager.getInstance().setAcceptThirdPartyCookies(t.web, siteOn("cookie3", false)) } catch (_: Exception) {}
         try { t.web.settings.javaScriptCanOpenWindowsAutomatically = siteOn("popup", false) } catch (_: Exception) {}
         try { t.web.settings.textZoom = Store.prefs(this).getInt("textzoom", 100) } catch (_: Exception) {}
@@ -1763,6 +1769,7 @@ class MainActivity : Activity() {
         if (!link.isNullOrBlank()) {
             items.add(Pair(Cs.openNewTab) { newTab(link, t.site, t.incognito, t.profileName).opener = t })
             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) items.add(Pair("Open in Incognito tab") { newTab(link, null, true).opener = t })
+            if (t.site == null && !t.incognito && link.startsWith("http")) items.add(Pair("Preview page") { previewPage(t, link) })
             items.add(Pair(Cs.copyLinkAddress) { copyText(link) })
             items.add(Pair("Copy link text") { t.web.evaluateJavascript("(function(u){var a=[].slice.call(document.links).filter(function(e){return e.href===u})[0];return a?(a.innerText||a.title||'').trim():''})(${org.json.JSONObject.quote(link)})") { r -> val x = Sites.unquote(r); if (x.isNotBlank()) copyText(x) else Toast.makeText(this, "লিংকের লেখা পাওয়া যায়নি", Toast.LENGTH_SHORT).show() } })
             items.add(Pair("Download link") { enqueueDownload(t, link, t.web.settings.userAgentString, null, null) })
@@ -1771,6 +1778,11 @@ class MainActivity : Activity() {
         if (!img.isNullOrBlank()) {
             items.add(Pair(Cs.downloadImage) { enqueueDownload(t, img, t.web.settings.userAgentString, null, null) })
             items.add(Pair(Cs.openImageNewTab) { newTab(img, t.site, t.incognito, t.profileName) })
+            items.add(Pair("Copy image") { fetchImage(t, img) { u -> (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newUri(contentResolver, "image", u)); Toast.makeText(this, "Image copied", Toast.LENGTH_SHORT).show() } })
+            items.add(Pair("Share image") { fetchImage(t, img) { u ->
+                val i = Intent(Intent.ACTION_SEND).setType(contentResolver.getType(u)).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                i.clipData = android.content.ClipData.newUri(contentResolver, "image", u)
+                startActivity(Intent.createChooser(i, "Share image")) } })
             if (img.startsWith("http")) {
                 items.add(Pair("Share image link") { shareText(img) })
                 // ছবির ঠিকানা Google-এ যায়, তাই শুধু আপনি বাছলে
@@ -1780,6 +1792,47 @@ class MainActivity : Activity() {
         if (items.isEmpty()) return
         AlertDialog.Builder(this).setTitle((link ?: img ?: "").take(80))
             .setItems(items.map { it.first }.toTypedArray()) { _, i -> items[i].second() }.show()
+    }
+
+    /** ছবিটা অ্যাপের ক্যাশে নামিয়ে content:// ঠিকানা দেয় (কপি/শেয়ারের জন্য) */
+    private fun fetchImage(t: Tab, src: String, done: (Uri) -> Unit) {
+        val ua = t.web.settings.userAgentString
+        val cookie = if (src.startsWith("http")) cookiesFor(t, src) else null
+        Thread {
+            val uri = try {
+                val type: String; val bytes: ByteArray
+                if (src.startsWith("data:")) {
+                    type = src.substringAfter("data:").substringBefore(";")
+                    bytes = android.util.Base64.decode(src.substringAfter("base64,"), android.util.Base64.DEFAULT)
+                } else {
+                    val c = java.net.URL(src).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 15000; c.readTimeout = 20000
+                    c.setRequestProperty("User-Agent", ua); if (cookie != null) c.setRequestProperty("Cookie", cookie)
+                    type = c.contentType?.substringBefore(";")?.trim().orEmpty()
+                    bytes = c.inputStream.use { it.readBytes() }
+                }
+                require(type.startsWith("image/"))
+                val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type) ?: "png"
+                val dir = java.io.File(cacheDir, "share").apply { mkdirs() }
+                dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3600_000L) it.delete() }
+                val f = java.io.File(dir, "image_${System.currentTimeMillis()}.$ext").apply { writeBytes(bytes) }
+                ApkShareProvider.fileUri(this, f.name)
+            } catch (_: Exception) { null }
+            runOnUiThread { if (uri != null) try { done(uri) } catch (_: Exception) {} else Toast.makeText(this, "Couldn't get the image", Toast.LENGTH_SHORT).show() }
+        }.start()
+    }
+
+    /** Chrome-এর "Preview page": ট্যাব না খুলে পাতা দেখা */
+    private fun previewPage(t: Tab, link: String) {
+        val w = WebView(this).apply {
+            settings.javaScriptEnabled = siteOn("js", true); settings.domStorageEnabled = true
+            webViewClient = WebViewClient(); loadUrl(link)
+        }
+        val box = FrameLayout(this).apply { addView(w, FrameLayout.LayoutParams(-1, resources.displayMetrics.heightPixels * 6 / 10)) }
+        AlertDialog.Builder(this).setTitle(Uri.parse(link).host ?: link).setView(box)
+            .setPositiveButton("Open in new tab") { _, _ -> newTab(link).opener = t }
+            .setNegativeButton("Close", null)
+            .setOnDismissListener { box.removeAllViews(); w.destroy() }.show()
     }
 
     private fun copyText(s: String) {
@@ -2024,23 +2077,52 @@ class MainActivity : Activity() {
     }
     private var chromeSettings: ChromeSettings? = null
 
-    private fun showBookmarks() {
-        showChromePage(ChromePage(this, Cs.bookmarks, Cs.bookmarksEmpty, null,
-            load = { Bookmarks.all(this).map { ChromePage.Item(it.first, it.second) } },
-            onOpen = { u -> hideChromePage(); openUrl(u) },
-            onRemove = { i -> Bookmarks.remove(this, i.url); refreshHomes() },
-            onClear = null, onClose = { hideChromePage() }, onSelection = { sel, done -> selectionMenu(sel, true, done) }))
+    private fun showBookmarks(folder: String? = null) {
+        val page = ChromePage(this, folder ?: Cs.bookmarks, Cs.bookmarksEmpty, null,
+            load = {
+                val all = Bookmarks.all(this)
+                val dirs = if (folder != null) emptyList() else Bookmarks.folders(this).map { d ->
+                    ChromePage.Item(d, FOLDER + d, sub = Cs.itemCount(all.count { Bookmarks.folderOf(this, it.second) == d })) }
+                dirs + all.filter { Bookmarks.folderOf(this, it.second) == folder.orEmpty() }.map { ChromePage.Item(it.first, it.second) }
+            },
+            onOpen = { u -> if (u.startsWith(FOLDER)) showBookmarks(u.removePrefix(FOLDER)) else { hideChromePage(); openUrl(u) } },
+            onRemove = { i -> if (i.url.startsWith(FOLDER)) Bookmarks.removeFolder(this, i.title) else Bookmarks.remove(this, i.url); refreshHomes() },
+            onClear = null, onClose = { hideChromePage() }, onSelection = { sel, done -> selectionMenu(sel, true, done) })
+        if (folder != null) page.onBack = { showBookmarks() }
+        showChromePage(page)
+    }
+    private val FOLDER = "folder:"
+    private fun moveBookmarks(urls: List<String>, done: () -> Unit) {
+        val names = listOf(Cs.bookmarks) + Bookmarks.folders(this) + "New folder…"
+        AlertDialog.Builder(this).setTitle("Move to").setItems(names.toTypedArray()) { _, n ->
+            when (n) {
+                0 -> { Bookmarks.move(this, urls, ""); done() }
+                names.size - 1 -> {
+                    val box = EditText(this).apply { hint = "Folder name"; setSingleLine() }
+                    AlertDialog.Builder(this).setTitle("New folder").setView(box).setPositiveButton("Save") { _, _ ->
+                        val name = box.text.toString().trim()
+                        if (name.isNotEmpty()) { Bookmarks.move(this, urls, name); done() }
+                    }.setNegativeButton("Cancel", null).show()
+                }
+                else -> { Bookmarks.move(this, urls, names[n]); done() }
+            }
+        }.show()
     }
 
     /** বুকমার্ক/ইতিহাসে বাছাই করা সারিগুলোর কাজ */
     private fun selectionMenu(sel: List<ChromePage.Item>, bookmark: Boolean, done: () -> Unit) {
         if (sel.isEmpty()) return
-        val urls = sel.map { it.url }.distinct()
+        val urls = sel.map { it.url }.filter { !it.startsWith(FOLDER) }.distinct()
+        if (urls.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("${sel.size} selected").setItems(arrayOf("Delete folder")) { _, _ -> sel.forEach { Bookmarks.removeFolder(this, it.title) }; done() }.show()
+            return
+        }
         val items = mutableListOf<Pair<String, () -> Unit>>()
         items.add("Open in new tab" to { hideChromePage(); urls.forEach { newTab(it) } })
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) items.add("Open in Incognito tab" to { hideChromePage(); urls.forEach { newTab(it, null, true) } })
         items.add("Copy link" to { copyText(urls.joinToString("\n")); done() })
         items.add("Share" to { shareText(urls.joinToString("\n")); done() })
+        if (bookmark) items.add("Move to…" to { moveBookmarks(urls, done) })
         if (bookmark && sel.size == 1) items.add("Edit" to { editBookmark(sel[0], done) })
         items.add("Delete" to { urls.forEach { if (bookmark) Bookmarks.remove(this, it) else History.remove(this, it) }; if (bookmark) refreshHomes(); done() })
         AlertDialog.Builder(this).setTitle("${sel.size} selected").setItems(items.map { it.first }.toTypedArray()) { _, n -> items[n].second() }.show()

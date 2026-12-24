@@ -93,7 +93,8 @@ class ChromePage(
         if (on) { search.requestFocus(); imm.showSoftInput(search, 0) } else { search.setText(""); imm.hideSoftInputFromWindow(search.windowToken, 0) }
     }
 
-    fun handleBack(): Boolean { if (selected.isNotEmpty()) { endSelection(); return true }; if (searching) { toggleSearch(false); return true }; return false }
+    var onBack: (() -> Unit)? = null
+    fun handleBack(): Boolean { if (selected.isEmpty() && !searching) onBack?.let { it(); return true }; if (selected.isNotEmpty()) { endSelection(); return true }; if (searching) { toggleSearch(false); return true }; return false }
 
     private fun dayLabel(ms: Long): String {
         val now = Calendar.getInstance(); val d = Calendar.getInstance().apply { timeInMillis = ms }
@@ -163,8 +164,8 @@ class ChromePage(
                 f.addView(ChromeUi.PathIcon(a, path, ChromeUi.ON_SURFACE), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
                 r.addView(f, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(16) })
             } else {
-                val fav = tv((host.firstOrNull() ?: '•').uppercase(), 16f, ChromeUi.PRIMARY).apply { gravity = Gravity.CENTER; background = circle }
-                val logo = Fav.host(it.url)?.let { h -> Fav.get(a, h) }
+                val fav = tv(if (it.url.startsWith("folder:")) "📁" else (host.firstOrNull() ?: '•').uppercase(), 16f, ChromeUi.PRIMARY).apply { gravity = Gravity.CENTER; background = circle }
+                val logo = if (it.url.startsWith("folder:")) null else Fav.host(it.url)?.let { h -> Fav.get(a, h) }
                 val v: View = if (logo == null) fav else FrameLayout(a).apply { background = circle; addView(android.widget.ImageView(a).apply { setImageBitmap(logo) }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)) }
                 r.addView(v, LinearLayout.LayoutParams(dp(44), dp(44)).apply { rightMargin = dp(16) })
             }
