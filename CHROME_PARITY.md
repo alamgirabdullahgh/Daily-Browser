@@ -8,7 +8,7 @@
 - ⋮ মেনু: নতুন ট্যাব/Incognito, History (ভেতরে Delete browsing data), Downloads, Bookmarks, Recent tabs, Share, Find, Translate, Add to home, Desktop site, Settings, Help
 - Settings: Search engine, Passwords, Privacy (Delete browsing data), Notifications, Default browser, Accessibility (লেখার আকার), Site settings (ক্যামেরা, মাইক, লোকেশন, পপ-আপ), Languages, Downloads, About
 - ⋮ মেনু: Zoom (শুধু লেখার আকার), Open with
-- History ও Bookmarks: লম্বা চাপে একাধিক বাছাই (নতুন ট্যাব, Incognito, কপি, শেয়ার, সম্পাদনা, মোছা); Homepage সেটিং
+- History ও Bookmarks: লম্বা চাপে একাধিক বাছাই (নতুন ট্যাব, Incognito, কপি, শেয়ার, সম্পাদনা, মোছা); Homepage সেটিং; Downloads-এ একাধিক বাছাই (শেয়ার, মোছা)
 - Site settings: third-party cookies, সাইটভেদে ক্যামেরা/মাইক/লোকেশনের পছন্দ মনে রাখা ও রিসেট
 - ট্যাব-তালিকা: নতুন ট্যাব, Select tabs (গ্রিডের ভেতরে), Close all, টেনে সাজানো
 
@@ -17,7 +17,7 @@
 2. ⋮ মেনু: Save and share/More tools সাবমেনু (Chromium-এ শর্তসাপেক্ষ, আগে যাচাই)
 3. Site settings: JavaScript
 4. Settings: Tabs, Appearance (ডার্ক থিম), Address bar, Safety check, Autofill
-5. Bookmarks-এ ফোল্ডার; Downloads-এর লম্বা চাপ
+5. Bookmarks-এ ফোল্ডার
 6. লিংকের Preview page, ছবি কপি ও ফাইল হিসেবে শেয়ার
 
 ## সম্ভব নয় (Android WebView-এর অ্যাপ)

@@ -1923,6 +1923,18 @@ class MainActivity : Activity() {
             },
             onRemove = { i -> try { dm.remove(i.url.removePrefix("dl:").toLong()) } catch (_: Exception) {} },
             onClear = null, onClose = { hideChromePage() }, downloads = true,
+            onSelection = { sel, done ->
+                if (sel.isNotEmpty()) AlertDialog.Builder(this).setTitle("${sel.size} selected").setItems(arrayOf("Share", "Delete")) { _, n ->
+                    if (n == 0) try {
+                        val uris = ArrayList(sel.mapNotNull { dm.getUriForDownloadedFile(it.url.removePrefix("dl:").toLong()) })
+                        if (uris.isNotEmpty()) startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"))
+                        done()
+                    } catch (_: Exception) { Toast.makeText(this, "শেয়ার করা যায়নি", Toast.LENGTH_SHORT).show() }
+                    else AlertDialog.Builder(this).setMessage("Delete ${sel.size} downloaded file(s) from the phone?")
+                        .setPositiveButton("Delete") { _, _ -> sel.forEach { try { dm.remove(it.url.removePrefix("dl:").toLong()) } catch (_: Exception) {} }; done() }
+                        .setNegativeButton("Cancel", null).show()
+                }.show()
+            },
             onShare = { i -> try {
                 val id = i.url.removePrefix("dl:").toLong()
                 startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mimes[i.url]?.ifBlank { null } ?: "*/*").putExtra(Intent.EXTRA_STREAM, dm.getUriForDownloadedFile(id)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
