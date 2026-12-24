@@ -252,6 +252,9 @@ class MainActivity : Activity() {
         RemoteRules.load(this); RemoteRules.refresh(this, true)   // রিপোর অটো-ক্লিক নিয়ম
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(ChromeUi.SURFACE) }
+        // ট্যাব বদলে ফোকাস-থাকা ভিউ সরলে Android যেন ঠিকানা-বারকে নিজে ফোকাস না দেয় (দিলে পাতার বদলে লিংক-সম্পাদনা খুলে যেত)
+        root.isFocusableInTouchMode = true
+        if (android.os.Build.VERSION.SDK_INT >= 26) root.defaultFocusHighlightEnabled = false
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, dp(6), 0); setBackgroundColor(ChromeUi.SURFACE)
