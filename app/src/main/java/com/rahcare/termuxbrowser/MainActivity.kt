@@ -197,9 +197,9 @@ class MainActivity : Activity() {
                     tile.addView(circle, LinearLayout.LayoutParams(dp(48), dp(48)))
                     tile.addView(line(name, 12f, ChromeUi.ON_VAR).apply { gravity = Gravity.CENTER; setPadding(dp(4), dp(6), dp(4), 0) }, LinearLayout.LayoutParams(-1, -2))
                     tile.setOnLongClickListener {
-                        AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("Open in new tab", "Open in Incognito tab", "Remove")) { _, i ->
-                            if (i == 2) { e.value.forEach { History.remove(this, it.second) }; showSuggest() }
-                            else { closeUrlFocus(); openTabNow(newTab(best, null, i == 1)) }
+                        AlertDialog.Builder(this).setTitle(name).setItems(if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) arrayOf("Open in new tab", "Remove", "Open in Incognito tab") else arrayOf("Open in new tab", "Remove")) { _, i ->
+                            if (i == 1) { e.value.forEach { History.remove(this, it.second) }; showSuggest() }
+                            else { closeUrlFocus(); openTabNow(newTab(best, null, i == 2)) }
                         }.show()
                         true
                     }
@@ -1699,7 +1699,7 @@ class MainActivity : Activity() {
         val items = mutableListOf<Pair<String, () -> Unit>>()
         if (!link.isNullOrBlank()) {
             items.add(Pair(Cs.openNewTab) { newTab(link, t.site, t.incognito, t.profileName).opener = t })
-            items.add(Pair("Open in Incognito tab") { newTab(link, null, true).opener = t })
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) items.add(Pair("Open in Incognito tab") { newTab(link, null, true).opener = t })
             items.add(Pair(Cs.copyLinkAddress) { copyText(link) })
             items.add(Pair("Copy link text") { t.web.evaluateJavascript("(function(u){var a=[].slice.call(document.links).filter(function(e){return e.href===u})[0];return a?(a.innerText||a.title||'').trim():''})(${org.json.JSONObject.quote(link)})") { r -> val x = Sites.unquote(r); if (x.isNotBlank()) copyText(x) else Toast.makeText(this, "লিংকের লেখা পাওয়া যায়নি", Toast.LENGTH_SHORT).show() } })
             items.add(Pair("Download link") { enqueueDownload(t, link, t.web.settings.userAgentString, null, null) })
