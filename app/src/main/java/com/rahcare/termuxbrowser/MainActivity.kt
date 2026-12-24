@@ -341,8 +341,10 @@ class MainActivity : Activity() {
         super.onCreate(s)
         try { java.io.File(filesDir, "offline_model.task").delete(); java.io.File(filesDir, "offline_model.tmp").delete() } catch (_: Exception) {}   // বাদ দেওয়া অফলাইন মডেলের ফাইল থাকলে জায়গা খালি
         AgentBus.catOverride = { id -> Store.prefs(this).getString("agcat_$id", "") }
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        ChromeUi.dark = when (Store.prefs(this).getInt("theme", 1)) { 0 -> night; 2 -> true; else -> false }
         window.statusBarColor = ChromeUi.SURFACE
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        window.decorView.systemUiVisibility = if (ChromeUi.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         desktop = Store.prefs(this).getBoolean("desktop", false)
         autoSwitch = Store.prefs(this).getBoolean("autoswitch", true)
         AgentBrowser.start(this, agentHost)   // CLI-দের ব্রাউজার-হাত (127.0.0.1:7691)
@@ -2080,6 +2082,8 @@ class MainActivity : Activity() {
             ChromeSettings.Row("", Cs.advanced, null) {},
             ChromeSettings.Row(ChromeUi.HOME, "Homepage", Store.prefs(this).getString("homepage", "").orEmpty().ifEmpty { "New tab page" }) { editHomepage() },
             ChromeSettings.Row(ChromeUi.TUNE, "Address bar", if (barAtBottom()) "Bottom" else "Top") { pickBarPosition() },
+            ChromeSettings.Row(ChromeUi.TUNE, "Theme", themes[Store.prefs(this).getInt("theme", 1)]) { pickTheme() },
+            ChromeSettings.Row(ChromeUi.SHIELD, "Safety check", null) { safetyCheck() },
             ChromeSettings.Row(ChromeUi.TUNE, Cs.accessibility, null) { pickTextSize() },
             ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { showSiteSettings() },
             ChromeSettings.Row(ChromeUi.TRANSLATE, Cs.languages, null) { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) },
@@ -2095,6 +2099,25 @@ class MainActivity : Activity() {
         findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
     }
     private var chromeSettings: ChromeSettings? = null
+
+    private val themes = arrayOf("System default", "Light", "Dark")
+
+    private fun pickTheme() {
+        AlertDialog.Builder(this).setTitle("Theme")
+            .setSingleChoiceItems(themes, Store.prefs(this).getInt("theme", 1)) { d, i ->
+                Store.prefs(this).edit().putInt("theme", i).apply(); d.dismiss()
+                Toast.makeText(this, "Close and reopen the app to apply", Toast.LENGTH_LONG).show()
+                hideChromePage(); showSettingsPage()
+            }.show()
+    }
+
+    private fun safetyCheck() {
+        val safe = android.os.Build.VERSION.SDK_INT >= 26 && cur?.web?.settings?.safeBrowsingEnabled == true
+        val wv = try { androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this)?.versionName } catch (_: Exception) { null } ?: "?"
+        AlertDialog.Builder(this).setTitle("Safety check")
+            .setMessage("Safe Browsing: ${if (safe) "On" else "Off or unknown"}\nWebView version: $wv\nUpdate WebView from Play Store to get security fixes.")
+            .setPositiveButton("OK", null).show()
+    }
 
     private fun barAtBottom() = Store.prefs(this).getBoolean("bar_bottom", false)
 

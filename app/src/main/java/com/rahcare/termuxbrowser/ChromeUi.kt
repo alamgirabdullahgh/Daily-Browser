@@ -19,18 +19,20 @@ import android.widget.TextView
 
 /** Chrome (Android, Material 3) চেহারা: রং, আইকন, তিন-ডট মেনু। রং/মাপ আসল Chrome-এর স্ক্রিনশট থেকে মাপা। */
 object ChromeUi {
-    val SURFACE = Color.parseColor("#F9F9F9")
-    val CONTAINER = Color.parseColor("#E8E8E8")
-    val OMNI_BG = Color.parseColor("#EEEEEE")
-    val PRIMARY = Color.parseColor("#0E6D35")
-    val ON_SURFACE = Color.parseColor("#1B1B1B")
-    val ON_VAR = Color.parseColor("#474747")
-    val DIVIDER = Color.parseColor("#DBDBDB")
-    val TAB_CARD = Color.parseColor("#E2E2E2")
-    val PILL_TONAL = Color.parseColor("#C8D5CC")
-    val CHIP_SEL = Color.parseColor("#D2E8D3")
-    val FAV_BG = Color.parseColor("#F3F3F3")
-    val DISABLED = Color.parseColor("#C6C6C6")
+    var dark = false   // Settings → Theme
+    private fun c(light: String, night: String) = Color.parseColor(if (dark) night else light)
+    val SURFACE get() = c("#F9F9F9", "#131314")
+    val CONTAINER get() = c("#E8E8E8", "#2D2E30")
+    val OMNI_BG get() = c("#EEEEEE", "#1E1F20")
+    val PRIMARY get() = c("#0E6D35", "#3C9A62")
+    val ON_SURFACE get() = c("#1B1B1B", "#E3E3E3")
+    val ON_VAR get() = c("#474747", "#C4C7C5")
+    val DIVIDER get() = c("#DBDBDB", "#444746")
+    val TAB_CARD get() = c("#E2E2E2", "#2D2E30")
+    val PILL_TONAL get() = c("#C8D5CC", "#33473A")
+    val CHIP_SEL get() = c("#D2E8D3", "#24512F")
+    val FAV_BG get() = c("#F3F3F3", "#2D2E30")
+    val DISABLED get() = c("#C6C6C6", "#5E5E5E")
 
     // Material আইকন (24x24 ভিউপোর্ট)
     const val HOME = CrIcons.HOME
