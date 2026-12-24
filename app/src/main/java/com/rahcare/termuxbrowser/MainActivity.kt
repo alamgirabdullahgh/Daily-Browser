@@ -4135,18 +4135,19 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         if (has(8)) es.add(ChromeUi.E.Row(8, Cs.updateApp, ChromeUi.DOWNLOAD, null, null, true))
         es.add(ChromeUi.E.Row(1, Cs.newTab, ChromeUi.ADD_BOX))
         es.add(ChromeUi.E.Row(27, Cs.newIncognito, ChromeUi.INCOGNITO))
+        if (ct != null && ct.jobKey == null && ct.site == null) es.add(ChromeUi.E.Row(38, if (ct.group == null) Cs.addToGroup else Cs.moveToGroup, ChromeUi.GROUP))
         es.add(ChromeUi.E.Sep)
         es.add(ChromeUi.E.Row(22, Cs.history, ChromeUi.HISTORY))
         es.add(ChromeUi.E.Row(30, Cs.downloads, ChromeUi.DOWNLOAD_DONE))
         es.add(ChromeUi.E.Row(21, Cs.bookmarks, ChromeUi.STAR))
         es.add(ChromeUi.E.Row(31, Cs.recentTabs, ChromeUi.RECENT))
         es.add(ChromeUi.E.Sep)
+        if (onPage) { es.add(ChromeUi.E.Row(36, "Zoom", ChromeUi.FIND)); es.add(ChromeUi.E.Sep) }
         if (onPage) es.add(ChromeUi.E.Row(24, Cs.share, ChromeUi.SHARE))
         if (onPage) es.add(ChromeUi.E.Row(23, Cs.findInPage, ChromeUi.FIND))
         if (onPage) es.add(ChromeUi.E.Row(32, Cs.translate, ChromeUi.TRANSLATE))
-        if (onPage) es.add(ChromeUi.E.Row(33, Cs.addToHome, ChromeUi.ADD_TO_HOME))
-        if (onPage) es.add(ChromeUi.E.Row(36, "Zoom", ChromeUi.FIND))
         if (onPage) es.add(ChromeUi.E.Row(37, "Open with…", ChromeUi.SHARE))
+        if (onPage) es.add(ChromeUi.E.Row(33, Cs.addToHome, ChromeUi.ADD_TO_HOME))
         if (ct != null) es.add(ChromeUi.E.Row(70, Cs.desktopSite, ChromeUi.DESKTOP, null, deskOf(ct)))
         es.add(ChromeUi.E.Sep)
         es.add(ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
@@ -4168,7 +4169,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         es.add(ChromeUi.E.Sep)
         es.add(ChromeUi.E.Row(900, "Daily Browser v$vName.${Updater.curVer(this)}", ChromeUi.SHARE))
         ChromeUi.showMenu(this, anchor, btns, es) { id ->
-            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 36 -> pickTextSize(); 37 -> openWith(); 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
+            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 36 -> pickTextSize(); 37 -> openWith(); 38 -> cur?.let { groupTabs(listOf(it)) }; 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
         }
     }
 

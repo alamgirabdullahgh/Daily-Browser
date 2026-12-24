@@ -19,6 +19,8 @@ object Cs {
     val addToHome get() = t("Add to Home screen", "হোম স্ক্রীনে যোগ করুন")
     val desktopSite get() = t("Desktop site", "ডেস্কটপ সাইট")
     val settings get() = t("Settings", "সেটিংস")
+    val addToGroup get() = t("Add to group", "গ্রুপে যোগ করুন")
+    val moveToGroup get() = t("Move to group", "অন্য গ্রুপে নিন")
     val help get() = t("Help & feedback", "সহায়তা ও প্রতিবার্তা")
     val updateApp get() = t("Update Daily Browser", "Daily Browser আপডেট করুন")
     val closeAllTabs get() = t("Close all tabs", "সমস্ত ট্যাবগুলি বন্ধ করুন")
