@@ -1121,14 +1121,14 @@ class MainActivity : Activity() {
         try {
             if (t.sleepUrl.isNotEmpty() || t.incognito) return
             val wu = t.web.url ?: ""
-            if (wu.isEmpty() || wu.startsWith("about:blank")) return
+            if (!t.isHome && (wu.isEmpty() || wu.startsWith("about:blank"))) return
             val w = t.web.width; val h = t.web.height
             if (w <= 0 || h <= 0) return
             val sc = 0.4f
             val b = Bitmap.createBitmap(maxOf(1, (w * sc).toInt()), maxOf(1, (h * sc).toInt()), Bitmap.Config.RGB_565)
             val c = Canvas(b); c.drawColor(Color.WHITE); c.scale(sc, sc); t.web.draw(c)
             t.thumb = b
-            if (wu.startsWith("http")) {
+            if (!t.isHome && wu.startsWith("http")) {
                 val f = thumbFile(wu)
                 Thread { try { java.io.FileOutputStream(f).use { o -> b.compress(Bitmap.CompressFormat.JPEG, 70, o) } } catch (_: Exception) {} }.start()
             }
@@ -1653,6 +1653,78 @@ class MainActivity : Activity() {
         chromeSettings = p
         findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
     }
+    /** খোলা ট্যাব-গ্রুপের নাম (null হলে মূল গ্রিড) */
+    private var openGroup: String? = null
+    private val groupColors = listOf("#5F6368", "#1A73E8", "#D93025", "#F9AB00", "#188038", "#D01884", "#9334E6", "#007B83", "#FA903E")
+    private fun groupColorIndex(g: String) = Store.prefs(this).getInt("gc_$g", 1 + Math.floorMod(g.hashCode(), groupColors.size - 1))
+    private fun groupColor(g: String) = Color.parseColor(groupColors[groupColorIndex(g).coerceIn(0, groupColors.size - 1)])
+
+    private fun regroup() {
+        val order = tabs.toList().groupBy { it.group ?: it.aid }.values.flatten()   // একই গ্রুপ পাশাপাশি
+        tabs.clear(); tabs.addAll(order)
+    }
+
+    /** গুটানো গ্রুপ: এক কার্ডে রঙিন নাম, সংখ্যা আর প্রথম চারটি ট্যাবের ছোট ছবি */
+    private fun groupCard(g: String, members: List<Tab>): LinearLayout {
+        val color = groupColor(g)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = bg(if (cur?.group == g) ChromeUi.PRIMARY else ChromeUi.TAB_CARD, 22)
+            setPadding(dp(4), 0, dp(4), dp(4)); setOnClickListener { openGroup = g; showSwitcher() }
+        }
+        val fg = if (cur?.group == g) Color.WHITE else ChromeUi.ON_SURFACE
+        val hd = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, dp(4), 0) }
+        hd.addView(View(this).apply { background = bg(color, 8) }, LinearLayout.LayoutParams(dp(16), dp(16)))
+        hd.addView(TextView(this).apply { text = "$g · ${members.size}"; textSize = 16f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(fg); setPadding(dp(8), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+        hd.addView(FrameLayout(this).apply {
+            addView(ChromeUi.PathIcon(this@MainActivity, ChromeUi.CLOSE, fg, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+            setOnClickListener { members.forEach { closeTab(it) } }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        card.addView(hd, LinearLayout.LayoutParams(-1, dp(40)))
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = bg(ChromeUi.SURFACE, 12); setPadding(dp(2), dp(2), dp(2), dp(2)) }
+        for (row in 0..1) {
+            val line = LinearLayout(this)
+            for (c in 0..1) {
+                val i = row * 2 + c
+                val m = members.getOrNull(i)
+                val more = i == 3 && members.size > 4
+                val th = if (more) null else m?.let { thumbOf(it) }
+                val cell: View = if (th != null) ImageView(this).apply { setImageBitmap(th); scaleType = ImageView.ScaleType.CENTER_CROP }
+                    else TextView(this).apply {
+                        text = if (more) "+${members.size - 3}" else m?.let { if (it.isHome) Cs.newTab else it.title }.orEmpty()
+                        textSize = 11f; gravity = Gravity.CENTER; maxLines = 3; setTextColor(ChromeUi.ON_VAR)
+                        if (m != null) background = bg(ChromeUi.CONTAINER, 8)
+                    }
+                line.addView(cell, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            }
+            grid.addView(line, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        card.addView(grid, LinearLayout.LayoutParams(-1, dp(200)))
+        return card
+    }
+
+    /** খোলা গ্রুপের মাথা: ফেরা, রং, নাম বদল */
+    private fun groupHeader(g: String): View {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        fun label(t: String, size: Float, color: Int, click: () -> Unit) = TextView(this).apply {
+            text = t; textSize = size; setTextColor(color); setPadding(dp(8), dp(12), dp(8), dp(12)); setOnClickListener { click() }
+        }
+        line.addView(label("←", 22f, ChromeUi.ON_SURFACE) { openGroup = null; showSwitcher() })
+        line.addView(View(this).apply { background = bg(groupColor(g), 10); contentDescription = "Group color"; setOnClickListener { pickGroupColor(g) } },
+            LinearLayout.LayoutParams(dp(20), dp(20)).apply { leftMargin = dp(4); rightMargin = dp(4) })
+        line.addView(label(g, 18f, ChromeUi.ON_SURFACE) { groupTabs(tabs.filter { it.group == g }) }, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(line)
+        box.addView(label("+ ${Cs.newTab}", 15f, ChromeUi.PRIMARY) { newTab(null); openHome(); cur?.group = g; regroup(); save() })
+        return box
+    }
+
+    private fun pickGroupColor(g: String) {
+        val names = arrayOf("Grey", "Blue", "Red", "Yellow", "Green", "Pink", "Purple", "Cyan", "Orange")
+        AlertDialog.Builder(this).setTitle("Group color").setSingleChoiceItems(names, groupColorIndex(g)) { d, i ->
+            Store.prefs(this).edit().putInt("gc_$g", i).apply(); d.dismiss(); showSwitcher()
+        }.show()
+    }
+
     /** গ্রিডের বাছাই-মোড: null হলে সাধারণ অবস্থা */
     private var picked: MutableSet<Tab>? = null
     private fun selectionBar(sel: MutableSet<Tab>): View {
@@ -1681,8 +1753,11 @@ class MainActivity : Activity() {
         val name = android.widget.EditText(this).apply { setSingleLine(); hint = "Group name"; setText(chosen.firstNotNullOfOrNull { it.group }.orEmpty()) }
         fun done(g: String?) {
             chosen.forEach { it.group = g }
-            val order = tabs.toList().groupBy { it.group ?: it.aid }.values.flatten()   // একই গ্রুপ পাশাপাশি
-            tabs.clear(); tabs.addAll(order)
+            val old = openGroup
+            if (old != null && g != null && g != old && Store.prefs(this).contains("gc_$old"))
+                Store.prefs(this).edit().putInt("gc_$g", groupColorIndex(old)).apply()   // নাম বদলালেও রং থাকে
+            if (old != null) openGroup = g
+            regroup()
             picked = null; save(); showSwitcher()
         }
         AlertDialog.Builder(this).setTitle("Tab group").setView(name)
@@ -3406,6 +3481,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
     // ---------- ট্যাব তালিকা ----------
     private fun hideSwitcher() {
         picked = null
+        openGroup = null
         if (::swSearch.isInitialized && swSearch.text.isNotEmpty()) swSearch.setText("")
         overlay?.let { content.removeView(it) }; overlay = null
         if (::topBar.isInitialized) { topBar.visibility = View.VISIBLE; swBar.visibility = View.GONE }
@@ -3467,9 +3543,25 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                         val last = all.lastOrNull()?.first
                         val ll = IntArray(2); last?.getLocationOnScreen(ll)
                         val toEnd = e.actionMasked == android.view.MotionEvent.ACTION_UP && target == null && last != null && e.rawY > ll[1] && e.rawY < ll[1] + last.height + dp(20)
-                        val from = tabs.indexOf(t)
-                        if (target != null && from >= 0) { val to = tabs.indexOf(target); if (to >= 0) tabs.add(to, tabs.removeAt(from)) }
-                        else if (toEnd && from >= 0 && from != tabs.size - 1) tabs.add(tabs.removeAt(from))
+                        val tv = hit(e.rawX, e.rawY)?.first
+                        val onCenter = target != null && tv != null && IntArray(2).also { tv.getLocationOnScreen(it) }.let { l ->
+                            e.rawX > l[0] + tv.width * 0.25f && e.rawX < l[0] + tv.width * 0.75f && e.rawY > l[1] + tv.height * 0.25f && e.rawY < l[1] + tv.height * 0.75f }
+                        val whole = if (openGroup == null) t.group else null   // গুটানো গ্রুপ-কার্ড টানলে সবগুলো যায়
+                        val moving = if (whole != null) tabs.filter { it.group == whole } else listOf(t)
+                        if (target != null && target !in moving) {
+                            val tg = target.group
+                            if (onCenter && openGroup == null) {
+                                val g = tg ?: whole ?: generateSequence(1) { it + 1 }.map { "Group $it" }.first { n -> tabs.none { it.group == n } }
+                                target.group = g; moving.forEach { it.group = g }
+                                regroup()
+                            } else {
+                                val forward = tabs.indexOf(t) < tabs.indexOf(target)
+                                tabs.removeAll(moving)
+                                val block = if (openGroup == null && tg != null) tabs.filter { it.group == tg } else listOf(target)
+                                val at = if (forward) tabs.indexOf(block.last()) + 1 else tabs.indexOf(block.first())
+                                tabs.addAll(at.coerceIn(0, tabs.size), moving)
+                            }
+                        } else if (toEnd && openGroup == null) { tabs.removeAll(moving); tabs.addAll(moving) }
                         save()
                         showSwitcher()
                         true
@@ -3498,11 +3590,23 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
             override fun getOutline(vw: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, vw.width, vw.height, dp(r).toFloat()) } } }
         if (keep == 0 && overlay == null) cur?.let { snap(it) }
         val shown = if (switchQuery.isBlank()) tabs.toList() else tabs.filter { it.title.contains(switchQuery, true) || it.url.contains(switchQuery, true) || it.group?.contains(switchQuery, true) == true }
-        for (r in shown.chunked(2)) {
+        if (openGroup != null && tabs.none { it.group == openGroup }) openGroup = null
+        val flat = picked != null || switchQuery.isNotBlank()
+        val og = if (flat) null else openGroup
+        og?.let { col.addView(groupHeader(it)) }
+        val cells = if (flat) shown else if (og != null) shown.filter { it.group == og } else shown.distinctBy { it.group ?: it.aid }
+        for (r in cells.chunked(2)) {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }; clipChildren = false }
             for (k in 0..1) {
                 val t = r.getOrNull(k)
                 if (t == null) { line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
+                val tg = t.group
+                if (!flat && og == null && tg != null) {
+                    val gc = groupCard(tg, tabs.filter { it.group == tg })
+                    dragCards.add(gc to t); attachTabDrag(gc, line, t, sv, dragCards)
+                    line.addView(gc, LinearLayout.LayoutParams(0, -2, 1f).apply { if (k == 0) rightMargin = dp(8) else leftMargin = dp(8) })
+                    continue
+                }
                 val pick = picked
                 val sel = if (pick != null) t in pick else t === cur
                 val card = LinearLayout(this).apply {
@@ -3526,7 +3630,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                     if (pick != null) visibility = View.INVISIBLE   // বাছাই-মোডে ✕ নেই
                 }, LinearLayout.LayoutParams(dp(40), dp(40)))
                 card.addView(hd, LinearLayout.LayoutParams(-1, dp(40)))
-                t.group?.let { g -> card.addView(TextView(this).apply { text = "● $g"; textSize = 12f; maxLines = 1; typeface = Typeface.DEFAULT_BOLD; setTextColor(fg); setPadding(dp(8), 0, dp(8), dp(4)) }) }
+                t.group?.let { g -> card.addView(TextView(this).apply { text = "● $g"; textSize = 12f; maxLines = 1; typeface = Typeface.DEFAULT_BOLD; setTextColor(if (sel) Color.WHITE else groupColor(g)); setPadding(dp(8), 0, dp(8), dp(4)) }) }
                 val st = t.jobKey?.let { jk -> Jobs.find(jk)?.let { j -> if (j.status == "running") "চলছে…" else if (j.status == "ok") "সম্পন্ন ✓" else if (j.status == "stopped") "বন্ধ ■" else "ব্যর্থ ✗" } }
                 val th = thumbOf(t)
                 if (th != null && st == null) {
@@ -4172,6 +4276,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
             chromePage != null -> { if (chromePage?.handleBack() != true) hideChromePage() }
             findBar.visibility == View.VISIBLE -> closeFind()
             overlay != null && picked != null -> { picked = null; showSwitcher() }
+            overlay != null && openGroup != null -> { openGroup = null; showSwitcher() }
             overlay != null -> hideSwitcher()
             t != null && t.web.canGoBack() -> t.web.goBack()
             // ক্রোমের মতো: ইতিহাস শেষ হলে, যে ট্যাব থেকে খুলেছিল সেখানে ফেরা (ওয়ার্কস্পেস ট্যাব বন্ধ না করে রাখি, কাজ চলতে পারে)

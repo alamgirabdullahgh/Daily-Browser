@@ -81,6 +81,14 @@ tap 903 198 3; shot appbn-03-tabs; adb shell input keyevent KEYCODE_BACK; sleep 
 adb shell cmd locale set-app-locales $APP --locales en >/dev/null 2>&1 || true
 DISM=0
 
+# ---- ট্যাব-গ্রুপ: দুটি ট্যাব, একটির কার্ড টেনে অন্যটির মাঝে ----
+adb shell am force-stop $APP; adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 12; taptext "পরে" 2 || true
+tap 1015 200 2; taptext "New tab" 3 || true
+tap 903 198 3; shot app-10-tabs2
+adb shell input draganddrop 810 770 280 770 2500; sleep 3; shot app-11-grouped
+tap 280 770 3; shot app-12-group-open
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+
 # ---- আসল Chrome ----
 adb shell input keyevent KEYCODE_HOME; sleep 1
 adb shell 'echo "_ --no-first-run --disable-fre --no-default-browser-check" > /data/local/tmp/chrome-command-line; chmod 755 /data/local/tmp/chrome-command-line' || true
@@ -97,7 +105,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 # মেনু থেকে ভেতরের পাতা খোলা (chrome:// ইন্টেন্ট কাজ করে না)
 chrome_inner(){  # $1=মেনুর লেখা  $2=ফাইলের নাম
   tap 1007 201 2
-  taptext "$1" 4 || { echo "menu item not found: $1" >> shots/notes.txt; adb shell input keyevent KEYCODE_BACK; return; }
+  taptext "$1" 4 || { adb shell input swipe 800 1400 800 500 300; sleep 1; taptext "$1" 4; } || { echo "menu item not found: $1" >> shots/notes.txt; adb shell input keyevent KEYCODE_BACK; return; }
   shot "$2"
   adb shell input swipe 540 1800 540 700 300; sleep 1; shot "$2-b"
   adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
