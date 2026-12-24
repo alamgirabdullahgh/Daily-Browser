@@ -127,7 +127,8 @@ class MainActivity : Activity() {
     }
     private fun searchTerm(u: String): String? = try {
         val x = android.net.Uri.parse(u)
-        if (x.host.orEmpty().removePrefix("www.").startsWith("google.") && x.path == "/search") x.getQueryParameter("q")?.trim()?.ifBlank { null } else null
+        val h = x.host.orEmpty().removePrefix("www.")
+        if (((h.startsWith("google.") || h == "bing.com") && x.path == "/search") || (h == "duckduckgo.com" && x.path == "/")) x.getQueryParameter("q")?.trim()?.ifBlank { null } else null
     } catch (_: Exception) { null }
 
     /** ঠিকানায় চাপলে Chrome-এর পর্দা: বর্তমান পাতার কার্ড, বেশি দেখা সাইট, সম্পর্কিত খোঁজ, সাম্প্রতিক খোঁজ; লিখলে সাজেশন */
@@ -1305,7 +1306,7 @@ class MainActivity : Activity() {
             q.startsWith("http://") || q.startsWith("https://") -> q
             !q.contains(" ") && (q.startsWith("localhost") || Regex("^\\d{1,3}(\\.\\d{1,3}){3}(:\\d+)?(/.*)?$").containsMatchIn(q)) -> "http://$q"
             !q.contains(" ") && q.contains(".") -> "https://$q"
-            else -> "https://www.google.com/search?q=" + Uri.encode(q)
+            else -> engines[engineIndex()].second + Uri.encode(q)
         }
         releaseBar()
         cur?.web?.loadUrl(u)
@@ -1871,6 +1872,28 @@ class MainActivity : Activity() {
             } catch (_: Exception) { "" } }))
     }
 
+    private val engines = listOf("Google" to "https://www.google.com/search?q=", "Bing" to "https://www.bing.com/search?q=", "DuckDuckGo" to "https://duckduckgo.com/?q=")
+    private fun engineIndex() = Store.prefs(this).getInt("engine", 0).coerceIn(0, engines.size - 1)
+    private fun pickEngine() {
+        AlertDialog.Builder(this).setTitle("Search engine")
+            .setSingleChoiceItems(engines.map { it.first }.toTypedArray(), engineIndex()) { d, i ->
+                Store.prefs(this).edit().putInt("engine", i).apply(); d.dismiss(); hideChromePage(); showSettingsPage()
+            }.setNegativeButton("Cancel", null).show()
+    }
+    /** Chrome-এর "Delete browsing data": কুকি শুরুতে বাছা থাকে না, যাতে অজান্তে লগ-আউট না হয় */
+    private fun deleteBrowsingData() {
+        val names = arrayOf("Browsing history", "Cookies and site data (signs you out; workspace logins are kept)", "Cached images and files")
+        val on = booleanArrayOf(true, false, true)
+        AlertDialog.Builder(this).setTitle("Delete browsing data")
+            .setMultiChoiceItems(names, on) { _, i, c -> on[i] = c }
+            .setPositiveButton("Delete data") { _, _ ->
+                if (on[0]) History.clear(this)
+                if (on[1]) { CookieManager.getInstance().removeAllCookies(null); WebStorage.getInstance().deleteAllData() }
+                if (on[2]) cur?.web?.clearCache(true)
+                refreshHomes(); Toast.makeText(this, "Browsing data deleted", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
     private fun showSettingsPage() {
         val ver = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
         fun open(action: String, pkg: Boolean = false) = try {
@@ -1878,8 +1901,9 @@ class MainActivity : Activity() {
         } catch (_: Exception) { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
         val rows = listOf(
             ChromeSettings.Row("", Cs.basics, null) {},
+            ChromeSettings.Row(ChromeUi.SEARCH, "Search engine", engines[engineIndex()].first) { pickEngine() },
             ChromeSettings.Row(ChromeUi.KEY, Cs.passwords, null) { hideChromePage(); AutoLogin.credsDialog(this) },
-            ChromeSettings.Row(ChromeUi.SHIELD, Cs.privacy, Cs.clearBrowsingData) { hideChromePage(); showHistory() },
+            ChromeSettings.Row(ChromeUi.SHIELD, Cs.privacy, Cs.clearBrowsingData) { deleteBrowsingData() },
             ChromeSettings.Row(ChromeUi.BELL, Cs.notifications, null) { open("android.settings.APP_NOTIFICATION_SETTINGS", true) },
             ChromeSettings.Row(ChromeUi.GLOBE, Cs.defaultBrowser, null) { open("android.settings.MANAGE_DEFAULT_APPS_SETTINGS") },
             ChromeSettings.Row("", Cs.advanced, null) {},
@@ -1887,7 +1911,11 @@ class MainActivity : Activity() {
             ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
             ChromeSettings.Row(ChromeUi.TRANSLATE, Cs.languages, null) { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) },
             ChromeSettings.Row(ChromeUi.DOWNLOAD_DONE, Cs.downloads, null) { hideChromePage(); showDownloads() },
-            ChromeSettings.Row(ChromeUi.INFO, Cs.aboutApp, ver) { Toast.makeText(this, "Daily Browser $ver", Toast.LENGTH_SHORT).show() })
+            ChromeSettings.Row(ChromeUi.INFO, Cs.aboutApp, ver) {
+                val wv = try { androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this)?.versionName } catch (_: Exception) { null } ?: "?"
+                val info = "Application version: Daily Browser $ver\nOperating system: Android ${android.os.Build.VERSION.RELEASE}\nWebView: $wv"
+                AlertDialog.Builder(this).setTitle(Cs.aboutApp).setMessage(info).setPositiveButton("OK", null).setNeutralButton("Copy") { _, _ -> copyText(info) }.show()
+            })
         hideChromePage()
         val p = ChromeSettings(this, rows) { hideChromePage() }
         chromeSettings = p
@@ -3662,6 +3690,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         es.add(ChromeUi.E.Row(30, Cs.downloads, ChromeUi.DOWNLOAD_DONE))
         es.add(ChromeUi.E.Row(21, Cs.bookmarks, ChromeUi.STAR))
         es.add(ChromeUi.E.Row(31, Cs.recentTabs, ChromeUi.RECENT))
+        es.add(ChromeUi.E.Row(35, "Delete browsing data", ChromeUi.DELETE))
         es.add(ChromeUi.E.Sep)
         if (onPage) es.add(ChromeUi.E.Row(24, Cs.share, ChromeUi.SHARE))
         if (onPage) es.add(ChromeUi.E.Row(23, Cs.findInPage, ChromeUi.FIND))
@@ -3688,7 +3717,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         es.add(ChromeUi.E.Sep)
         es.add(ChromeUi.E.Row(900, "Daily Browser v$vName.${Updater.curVer(this)}", ChromeUi.SHARE))
         ChromeUi.showMenu(this, anchor, btns, es) { id ->
-            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
+            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 35 -> deleteBrowsingData(); 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
         }
     }
 
