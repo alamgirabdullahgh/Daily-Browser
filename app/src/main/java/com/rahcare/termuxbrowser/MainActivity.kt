@@ -1695,6 +1695,8 @@ class MainActivity : Activity() {
         t.web.settings.javaScriptEnabled = !web || t.site != null || t.jobKey != null || siteOn("js", true)
     }
     private fun applyView(t: Tab) {
+        if (android.os.Build.VERSION.SDK_INT >= 26) t.web.importantForAutofill = if (Store.prefs(this).getBoolean("autofill", true)) View.IMPORTANT_FOR_AUTOFILL_YES else View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+       
         applyJs(t, t.url)
         try { CookieManager.getInstance().setAcceptThirdPartyCookies(t.web, siteOn("cookie3", false)) } catch (_: Exception) {}
         try { t.web.settings.javaScriptCanOpenWindowsAutomatically = siteOn("popup", false) } catch (_: Exception) {}
@@ -2083,6 +2085,10 @@ class MainActivity : Activity() {
             ChromeSettings.Row(ChromeUi.HOME, "Homepage", Store.prefs(this).getString("homepage", "").orEmpty().ifEmpty { "New tab page" }) { editHomepage() },
             ChromeSettings.Row(ChromeUi.TUNE, "Address bar", if (barAtBottom()) "Bottom" else "Top") { pickBarPosition() },
             ChromeSettings.Row(ChromeUi.TUNE, "Theme", themes[Store.prefs(this).getInt("theme", 1)]) { pickTheme() },
+            ChromeSettings.Row(ChromeUi.KEY, "Autofill forms", if (Store.prefs(this).getBoolean("autofill", true)) "On" else "Off") {
+                Store.prefs(this).edit().putBoolean("autofill", !Store.prefs(this).getBoolean("autofill", true)).apply()
+                tabs.forEach { applyView(it) }; hideChromePage(); showSettingsPage()
+            },
             ChromeSettings.Row(ChromeUi.SHIELD, "Safety check", null) { safetyCheck() },
             ChromeSettings.Row(ChromeUi.TUNE, Cs.accessibility, null) { pickTextSize() },
             ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { showSiteSettings() },
