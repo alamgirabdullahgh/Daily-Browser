@@ -61,6 +61,12 @@ object History {
     }
 
     fun clear(c: Context) { sp(c).edit().putString("hist", "[]").apply() }
+    /** since-এর পরের এন্ট্রি মোছে; 0 মানে সব */
+    fun clearSince(c: Context, since: Long) {
+        if (since <= 0L) return clear(c)
+        val a = JSONArray(); all(c).filter { it.third < since }.forEach { a.put(JSONObject().put("t", it.first).put("u", it.second).put("w", it.third)) }
+        sp(c).edit().putString("hist", a.toString()).apply()
+    }
     fun remove(c: Context, url: String) {
         val a = JSONArray(); all(c).filter { it.second != url }.forEach { a.put(JSONObject().put("t", it.first).put("u", it.second).put("w", it.third)) }
         sp(c).edit().putString("hist", a.toString()).apply()

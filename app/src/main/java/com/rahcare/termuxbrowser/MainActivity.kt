@@ -1884,7 +1884,7 @@ class MainActivity : Activity() {
 
     // বুকমার্ক ও ইতিহাস
     private var chromePage: ChromePage? = null
-    private fun hideChromePage() { chromePage?.let { (it.root.parent as? ViewGroup)?.removeView(it.root) }; chromePage = null; chromeSettings?.let { (it.root.parent as? ViewGroup)?.removeView(it.root) }; chromeSettings = null }
+    private fun hideChromePage() { hideClearPage(); chromePage?.let { (it.root.parent as? ViewGroup)?.removeView(it.root) }; chromePage = null; chromeSettings?.let { (it.root.parent as? ViewGroup)?.removeView(it.root) }; chromeSettings = null }
     private fun showChromePage(p: ChromePage) {
         hideChromePage(); chromePage = p
         findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
@@ -1954,18 +1954,34 @@ class MainActivity : Activity() {
                 Store.prefs(this).edit().putInt("engine", i).apply(); d.dismiss(); hideChromePage(); showSettingsPage()
             }.setNegativeButton("Cancel", null).show()
     }
-    /** Chrome-এর "Delete browsing data": কুকি শুরুতে বাছা থাকে না, যাতে অজান্তে লগ-আউট না হয় */
+    /** Chrome-এর পূর্ণ-পর্দা "Delete browsing data" */
+    private var clearPage: ClearData? = null
+    private fun hideClearPage() { clearPage?.let { (it.root.parent as? ViewGroup)?.removeView(it.root) }; clearPage = null }
+    /** সময়সীমার ভেতরে ব্যবহৃত সাধারণ ট্যাব; ওয়ার্কস্পেস ও কাজের ট্যাব বন্ধ হয় না */
+    private fun tabsSince(since: Long) = tabs.filter { it.site == null && it.jobKey == null && !it.incognito && (it === cur || it.lastUsed >= since) }
     private fun deleteBrowsingData(after: () -> Unit = {}) {
-        val names = arrayOf("Browsing history", "Cookies and site data (signs you out; workspace logins are kept)", "Cached images and files")
-        val on = booleanArrayOf(true, false, true)
-        AlertDialog.Builder(this).setTitle("Delete browsing data")
-            .setMultiChoiceItems(names, on) { _, i, c -> on[i] = c }
-            .setPositiveButton("Delete data") { _, _ ->
-                if (on[0]) History.clear(this)
-                if (on[1]) { CookieManager.getInstance().removeAllCookies(null); WebStorage.getInstance().deleteAllData() }
+        hideClearPage()
+        val p = ClearData(this, { History.all(this).map { it.third } }, { tabsSince(it).size }, { hideClearPage() }) { since, on ->
+            fun run(cookies: Boolean) {
+                hideClearPage()
+                if (on[0]) History.clearSince(this, since)
+                if (cookies) { CookieManager.getInstance().removeAllCookies(null); WebStorage.getInstance().deleteAllData() }
                 if (on[2]) cur?.web?.clearCache(true)
-                refreshHomes(); Toast.makeText(this, "Browsing data deleted", Toast.LENGTH_SHORT).show(); after()
-            }.setNegativeButton("Cancel", null).show()
+                if (on[4]) { val sp = Store.prefs(this); sp.edit().apply { sp.all.keys.filter { it.startsWith("perm_") }.forEach { remove(it) } }.apply() }
+                after()
+                if (on[3]) tabsSince(since).forEach { closeTab(it) }
+                if (on[0] && since == 0L) closedTabs.clear()
+                refreshHomes(); Toast.makeText(this, Cs.dataDeleted, Toast.LENGTH_SHORT).show()
+            }
+            // WebView সময় ধরে কুকি মুছতে পারে না — না জানিয়ে সব সাইট থেকে লগ-আউট করা হয় না
+            if (on[1] && since > 0L) AlertDialog.Builder(this).setTitle(Cs.cookiesAndSiteData).setMessage(Cs.cookiesConfirm)
+                .setPositiveButton(Cs.deleteAllCookies) { _, _ -> run(true) }
+                .setNeutralButton(Cs.keepCookies) { _, _ -> run(false) }
+                .setNegativeButton(Cs.cancel, null).show()
+            else run(on[1])
+        }
+        clearPage = p
+        findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
     }
 
     /** Chrome-এর Homepage সেটিং: হোম বোতাম কোথায় যাবে */
@@ -3939,7 +3955,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         keep.forEach { a.put(if (it.sleepUrl.isNotEmpty()) it.sleepUrl else if (it.isHome || it.url.isBlank()) "home" else (it.web.url?.takeIf { u -> u.startsWith("http") } ?: it.url)) }
         val sa = JSONArray(); keep.forEach { sa.put(it.site ?: "") }
         val jt = JSONArray(); tabs.forEach { t -> t.jobKey?.let { jt.put(it) } }
-        Store.prefs(this).edit().putString("tabs", a.toString()).putInt("cur", maxOf(0, keep.indexOf(cur))).putString("jobtabs", jt.toString()).putString("tabsite", sa.toString()).let { if (sync) it.commit() else it.apply() }
+        Store.prefs(this).edit().putString("tabs", a.toString()).putInt("cur", maxOf(0, keep.indexOf(cur))).putString("jobtabs", jt.toString()).putString("tabsite", sa.toString()).putString("tabused", JSONArray().also { u -> keep.forEach { u.put(it.lastUsed) } }.toString()).let { if (sync) it.commit() else it.apply() }
         Jobs.save(this, sync)
     }
 
@@ -3947,15 +3963,19 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         try {
             val a = JSONArray(Store.prefs(this).getString("tabs", "[]"))
             val sa = JSONArray(Store.prefs(this).getString("tabsite", "[]"))
+            val ua = JSONArray(Store.prefs(this).getString("tabused", "[]"))
+            val used = ArrayList<Pair<Tab, Long>>()
             for (i in 0 until a.length()) {
                 val u = a.getString(i)
                 val sid = sa.optString(i, "").ifBlank { null }
                 val t = newTab(null, sid)
+                used.add(t to ua.optLong(i, System.currentTimeMillis()))
                 // ওয়ার্কস্পেস ট্যাবের আলাদা প্রোফাইল ফিরিয়ে আনা না গেলে সাইট লোড করি না (লগইন মিশে যেত)
                 if (u == "home" || (sid != null && t.site == null)) loadHome(t) else { t.url = u; if (i == Store.prefs(this).getInt("cur", 0) || !u.startsWith("http")) t.web.loadUrl(u) else t.sleepUrl = u }   // শুধু বর্তমান ট্যাব এখনই লোড; বাকিগুলো ট্যাবে গেলে (শুরুতে ৮টা একসাথে লোড হয়ে হ্যাং হওয়া এড়াতে)
             }
             val c = Store.prefs(this).getInt("cur", 0)
             if (tabs.isNotEmpty()) select(tabs[c.coerceIn(0, tabs.size - 1)])
+            used.forEach { if (it.first !== cur) it.first.lastUsed = it.second }
         } catch (_: Exception) {}
         // কাজের ট্যাব ও চলমান কাজ ফিরিয়ে আনি: লগ থেকে আবার লাইভ স্ট্রিম শুরু
         try {
@@ -3993,6 +4013,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         val t = cur
         when {
             customView != null -> hideFullscreen()
+            clearPage != null -> hideClearPage()
             chromeSettings != null -> hideChromePage()
             chromePage != null -> { if (chromePage?.handleBack() != true) hideChromePage() }
             findBar.visibility == View.VISIBLE -> closeFind()
