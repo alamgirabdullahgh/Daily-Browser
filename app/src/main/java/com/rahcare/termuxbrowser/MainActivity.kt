@@ -343,7 +343,9 @@ class MainActivity : Activity() {
         AgentBus.catOverride = { id -> Store.prefs(this).getString("agcat_$id", "") }
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         ChromeUi.dark = when (Store.prefs(this).getInt("theme", 1)) { 0 -> night; 2 -> true; else -> false }
+        if (ChromeUi.dark) setTheme(R.style.AppThemeDark)
         window.statusBarColor = ChromeUi.SURFACE
+        window.navigationBarColor = ChromeUi.SURFACE
         window.decorView.systemUiVisibility = if (ChromeUi.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         desktop = Store.prefs(this).getBoolean("desktop", false)
         autoSwitch = Store.prefs(this).getBoolean("autoswitch", true)

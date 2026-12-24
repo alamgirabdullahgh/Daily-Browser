@@ -178,7 +178,7 @@ draw();
         return """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <style>
 :root{--bg:#E8E8E8;--card:#F9F9F9;--tx:#1B1B1B;--mu:#474747;--ln:#DBDBDB;--pr:#0E6D35;--pc:#D2E8D3;--on:#00210B;--btn:#fff;--sbg:#C8D5CC}
-@media(prefers-color-scheme:dark){:root{--bg:#131313;--card:#1F1F1F;--tx:#E2E2E2;--mu:#C6C6C6;--ln:#444746;--pr:#7ADB8F;--pc:#00522A;--on:#D2E8D3;--btn:#003919;--sbg:#2B3A30}}
+${if (ChromeUi.dark) ":root{--bg:#131313;--card:#1F1F1F;--tx:#E2E2E2;--mu:#C6C6C6;--ln:#444746;--pr:#7ADB8F;--pc:#00522A;--on:#D2E8D3;--btn:#003919;--sbg:#2B3A30}" else ""}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{font-family:Roboto,system-ui,-apple-system,"Noto Sans Bengali",sans-serif;margin:0;padding:0 16px 32px;background:var(--bg);color:var(--tx);-webkit-font-smoothing:antialiased}
 .logo{text-align:center;font-size:40px;line-height:80px;height:80px;font-weight:500;letter-spacing:-1.2px;margin:28px 0 28px;color:var(--tx)}

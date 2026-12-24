@@ -20,4 +20,16 @@
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">14sp</item>
     </style>
+    <style name="AppThemeDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">#0E6D35</item>
+        <item name="android:colorAccent">#7ADB8F</item>
+        <item name="android:alertDialogTheme">@style/ChromeDialogDark</item>
+    </style>
+    <style name="ChromeDialogDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#7ADB8F</item>
+        <item name="android:windowBackground">@drawable/dialog_bg_dark</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/ChromeDialogButton</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/ChromeDialogButton</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/ChromeDialogButton</item>
+    </style>
 </resources>
