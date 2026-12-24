@@ -1,0 +1,1 @@
+  mCurrentFocus=Window{abb5069 u0 com.rahcare.termuxbrowser/com.rahcare.termuxbrowser.MainActivity}

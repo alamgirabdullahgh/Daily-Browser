@@ -1,0 +1,3 @@
+  mCurrentFocus=Window{abb5069 u0 com.rahcare.termuxbrowser/com.rahcare.termuxbrowser.MainActivity}
+before-home-menu:   mCurrentFocus=Window{d80d2dc u0 com.rahcare.termuxbrowser/com.rahcare.termuxbrowser.MainActivity}
+after-home-menu:   mCurrentFocus=Window{e753304 u0 PopupWindow:5e1ed8e}

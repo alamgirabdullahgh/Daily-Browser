@@ -1,0 +1,1 @@
+    topResumedActivity=ActivityRecord{d3eb8ea u0 com.rahcare.termuxbrowser/.MainActivity t8}
