@@ -161,6 +161,14 @@ class MainActivity : Activity() {
             r.addView(txt, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
             actions.forEach { r.addView(it, LinearLayout.LayoutParams(dp(44), dp(48))) }
             g.addView(r, LinearLayout.LayoutParams(-1, -2))
+            r.setOnLongClickListener {
+                val gone = History.all(this).map { it.second }.filter { u -> if (url != null) pretty(u) == url else searchTerm(u) == title }
+                if (gone.isEmpty()) return@setOnLongClickListener false
+                AlertDialog.Builder(this).setTitle(title).setMessage("Remove from history?")
+                    .setPositiveButton("Remove") { _, _ -> gone.forEach { History.remove(this, it) }; showSuggest() }
+                    .setNegativeButton("Cancel", null).show()
+                true
+            }
         }
         fun refine(fill: String) = action(ChromeUi.REFINE, "Refine") { address.setText(fill); address.setSelection(address.text.length) }
         fun open(x: String) { go(x); closeUrlFocus() }
@@ -188,6 +196,13 @@ class MainActivity : Activity() {
                     circle.addView(ic, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
                     tile.addView(circle, LinearLayout.LayoutParams(dp(48), dp(48)))
                     tile.addView(line(name, 12f, ChromeUi.ON_VAR).apply { gravity = Gravity.CENTER; setPadding(dp(4), dp(6), dp(4), 0) }, LinearLayout.LayoutParams(-1, -2))
+                    tile.setOnLongClickListener {
+                        AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("Open in new tab", "Open in Incognito tab", "Remove")) { _, i ->
+                            if (i == 2) { e.value.forEach { History.remove(this, it.second) }; showSuggest() }
+                            else { closeUrlFocus(); openTabNow(newTab(best, null, i == 1)) }
+                        }.show()
+                        true
+                    }
                     tiles.addView(tile, LinearLayout.LayoutParams(dp(76), -2))
                 }
                 col.addView(android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tiles) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(4) })
@@ -394,6 +409,11 @@ class MainActivity : Activity() {
             background = bg(ChromeUi.CONTAINER, 22); setPadding(dp(14), 0, 0, 0)
         }
         pillBox = pill
+        address.setOnLongClickListener { v ->
+            val u = curPageUrl()
+            if (v.hasFocus() || u == null) false   // লেখার সময় সাধারণ কপি/পেস্ট মেনু
+            else { copyText(u); true }
+        }
         pill.addView(urlPlus, LinearLayout.LayoutParams(dp(40), dp(40)))
         pill.addView(siteIcon, LinearLayout.LayoutParams(dp(20), dp(20)))
         pill.addView(address, LinearLayout.LayoutParams(0, -1, 1f))
@@ -418,6 +438,13 @@ class MainActivity : Activity() {
             background = bg(Color.TRANSPARENT, 4, ChromeUi.ON_VAR)
             layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { setMargins(dp(6), 0, dp(6), 0) }
             setOnClickListener { val m = this@MainActivity; if (m.overlay?.parent != null) m.hideSwitcher() else { m.overlay = null; m.showSwitcher() } }
+        }
+        countBox.setOnLongClickListener {
+            ChromeUi.showMenu(this, countBox, emptyList(), listOf<ChromeUi.E>(
+                ChromeUi.E.Row(1, "Close tab", ChromeUi.CLOSE), ChromeUi.E.Row(2, Cs.newTab, ChromeUi.ADD_BOX), ChromeUi.E.Row(3, Cs.newIncognito, ChromeUi.INCOGNITO))) { id ->
+                when (id) { 1 -> cur?.let { closeTab(it) }; 2 -> { newTab(null); openHome() }; 3 -> newIncognito() }
+            }
+            true
         }
         bar.addView(countBox)
         val dots = cBtn(ChromeUi.MORE) {}
@@ -1672,12 +1699,20 @@ class MainActivity : Activity() {
         val items = mutableListOf<Pair<String, () -> Unit>>()
         if (!link.isNullOrBlank()) {
             items.add(Pair(Cs.openNewTab) { newTab(link, t.site, t.incognito, t.profileName).opener = t })
+            items.add(Pair("Open in Incognito tab") { newTab(link, null, true).opener = t })
             items.add(Pair(Cs.copyLinkAddress) { copyText(link) })
+            items.add(Pair("Copy link text") { t.web.evaluateJavascript("(function(u){var a=[].slice.call(document.links).filter(function(e){return e.href===u})[0];return a?(a.innerText||a.title||'').trim():''})(${org.json.JSONObject.quote(link)})") { r -> val x = Sites.unquote(r); if (x.isNotBlank()) copyText(x) else Toast.makeText(this, "লিংকের লেখা পাওয়া যায়নি", Toast.LENGTH_SHORT).show() } })
+            items.add(Pair("Download link") { enqueueDownload(t, link, t.web.settings.userAgentString, null, null) })
             items.add(Pair(Cs.shareLink) { shareText(link) })
         }
         if (!img.isNullOrBlank()) {
             items.add(Pair(Cs.downloadImage) { enqueueDownload(t, img, t.web.settings.userAgentString, null, null) })
             items.add(Pair(Cs.openImageNewTab) { newTab(img, t.site, t.incognito, t.profileName) })
+            if (img.startsWith("http")) {
+                items.add(Pair("Share image link") { shareText(img) })
+                // ছবির ঠিকানা Google-এ যায়, তাই শুধু আপনি বাছলে
+                items.add(Pair("Search image with Google Lens") { newTab("https://lens.google.com/uploadbyurl?url=" + Uri.encode(img), null, t.incognito).let { openTabNow(it) } })
+            }
         }
         if (items.isEmpty()) return
         AlertDialog.Builder(this).setTitle((link ?: img ?: "").take(80))
