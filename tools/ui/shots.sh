@@ -94,6 +94,28 @@ adb shell input draganddrop 810 770 280 770 2500; sleep 3; shot app-11-grouped
 tap 280 770 3; shot app-12-group-open
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
 
+# ---- Inactive tabs: সব ট্যাবের শেষ-ব্যবহার পুরনো করে ----
+adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 5
+for u in https://example.org https://example.net; do adb shell am start -a android.intent.action.VIEW -d $u -n $APP/.MainActivity >/dev/null 2>&1; sleep 8; done
+adb shell input keyevent KEYCODE_HOME; sleep 3   # onStop-এ সেশন জমা হয়
+adb shell am force-stop $APP
+adb exec-out run-as $APP cat shared_prefs/browser.xml > /tmp/p.xml
+python3 - <<'PY'
+import re,json,html
+s=open('/tmp/p.xml').read()
+m=re.search(r'<string name="tabused">(.*?)</string>',s)
+if m: s=s[:m.start(1)]+json.dumps([1]*len(json.loads(html.unescape(m.group(1)))))+s[m.end(1):]
+open('/tmp/p.xml','w').write(s)
+PY
+adb shell "run-as $APP sh -c 'cat > shared_prefs/browser.xml'" < /tmp/p.xml
+adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 12; taptext "পরে" 2 || true
+tap 903 198 3; shot app-13-inactive-card
+taptext "inactive tab" 3 || echo "no inactive card" >> shots/notes.txt; shot app-14-inactive-list
+adb shell am force-stop $APP; adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 12; taptext "পরে" 2 || true
+tap 1015 200 2; taptext "Settings" 3 || { adb shell input swipe 800 1600 800 600 300; sleep 1; taptext "Settings" 3; }
+taptext "Tabs" 3; shot app-settings-tabs
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+
 # ---- ডার্ক থিম (debug বিল্ডে run-as দিয়ে পছন্দ বদল) ----
 theme(){ adb shell am force-stop $APP
   adb exec-out run-as $APP cat shared_prefs/browser.xml > /tmp/p.xml

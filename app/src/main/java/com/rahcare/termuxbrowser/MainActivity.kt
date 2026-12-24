@@ -2162,6 +2162,7 @@ class MainActivity : Activity() {
             ChromeSettings.Row(ChromeUi.GLOBE, Cs.defaultBrowser, null) { open("android.settings.MANAGE_DEFAULT_APPS_SETTINGS") },
             ChromeSettings.Row(ChromeUi.KEY, "Autofill and passwords", null) { showAutofillPage() },
             ChromeSettings.Row("", Cs.advanced, null) {},
+            ChromeSettings.Row(ChromeUi.TUNE, "Tabs", "Inactive tabs") { showTabsPage() },
             ChromeSettings.Row(ChromeUi.HOME, "Homepage", Store.prefs(this).getString("homepage", "").orEmpty().ifEmpty { "New tab page" }) { editHomepage() },
             ChromeSettings.Row(ChromeUi.BELL, Cs.notifications, null) { open("android.settings.APP_NOTIFICATION_SETTINGS", true) },
             ChromeSettings.Row(ChromeUi.TUNE, "Appearance", "Theme") { showAppearancePage() },
@@ -2192,6 +2193,29 @@ class MainActivity : Activity() {
                 Store.prefs(this).edit().putBoolean("autofill", !on).apply()
                 tabs.forEach { applyView(it) }; showAutofillPage()
             }), "Autofill and passwords", false) { showSettingsPage() }
+    }
+
+    // Settings → Tabs → Inactive tabs (Chrome-এর মতো)
+    private val inactiveDays = intArrayOf(0, 7, 14, 21)
+    private val inactiveLabels = arrayOf("Never", "After 7 days", "After 14 days", "After 21 days")
+    private var inactiveOpen = false
+    private fun inactiveAfter() = Store.prefs(this).getInt("inactive_days", 21)
+    /** অনেকদিন না-খোলা ট্যাব; বর্তমান, গ্রুপের, ওয়ার্কস্পেস, কাজের ও ইনকগনিটো ট্যাব বাদ */
+    private fun inactiveTabs(): List<Tab> {
+        val d = inactiveAfter(); if (d <= 0) return emptyList()
+        val limit = System.currentTimeMillis() - d * 86400000L
+        return tabs.filter { it !== cur && it.group == null && it.site == null && it.jobKey == null && !it.incognito && it.lastUsed < limit }
+    }
+
+    private fun showTabsPage() {
+        val i = maxOf(0, inactiveDays.indexOf(inactiveAfter()))
+        showSettingsList(listOf(
+            ChromeSettings.Row(ChromeUi.TUNE, "Inactive tabs", inactiveLabels[i]) {
+                AlertDialog.Builder(this).setTitle("Move to inactive section")
+                    .setSingleChoiceItems(inactiveLabels, i) { d, k ->
+                        Store.prefs(this).edit().putInt("inactive_days", inactiveDays[k]).apply(); d.dismiss(); showTabsPage()
+                    }.show()
+            }), "Tabs", false) { showSettingsPage() }
     }
 
     private fun showAppearancePage() {
@@ -3500,6 +3524,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
     private fun hideSwitcher() {
         picked = null
         openGroup = null
+        inactiveOpen = false
         if (::swSearch.isInitialized && swSearch.text.isNotEmpty()) swSearch.setText("")
         overlay?.let { content.removeView(it) }; overlay = null
         if (::topBar.isInitialized) { topBar.visibility = View.VISIBLE; swBar.visibility = View.GONE }
@@ -3612,7 +3637,23 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
         val flat = picked != null || switchQuery.isNotBlank()
         val og = if (flat) null else openGroup
         og?.let { col.addView(groupHeader(it)) }
-        val cells = if (flat) shown else if (og != null) shown.filter { it.group == og } else shown.distinctBy { it.group ?: it.aid }
+        val old = if (!flat && og == null) inactiveTabs() else emptyList()
+        if (old.isEmpty()) inactiveOpen = false
+        if (inactiveOpen) {
+            col.addView(LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(head("←  Inactive tabs").apply { setOnClickListener { inactiveOpen = false; showSwitcher() } }, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(head("Close all").apply { setTextColor(ChromeUi.PRIMARY); setOnClickListener { inactiveOpen = false; old.forEach { closeTab(it) } } })
+            })
+        } else if (old.isNotEmpty()) {
+            col.addView(TextView(this).apply {
+                text = "${old.size} inactive ${if (old.size == 1) "tab" else "tabs"}  ›"; textSize = 16f; setTextColor(ChromeUi.ON_SURFACE)
+                background = bg(ChromeUi.TAB_CARD, 16); setPadding(dp(16), dp(16), dp(16), dp(16))
+                setOnClickListener { inactiveOpen = true; showSwitcher() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+        }
+        val cells = if (flat) shown else if (og != null) shown.filter { it.group == og }
+            else if (inactiveOpen) shown.filter { it in old } else shown.filter { it !in old }.distinctBy { it.group ?: it.aid }
         for (r in cells.chunked(2)) {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }; clipChildren = false }
             for (k in 0..1) {
@@ -4295,6 +4336,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
             findBar.visibility == View.VISIBLE -> closeFind()
             overlay != null && picked != null -> { picked = null; showSwitcher() }
             overlay != null && openGroup != null -> { openGroup = null; showSwitcher() }
+            overlay != null && inactiveOpen -> { inactiveOpen = false; showSwitcher() }
             overlay != null -> hideSwitcher()
             t != null && t.web.canGoBack() -> t.web.goBack()
             // ক্রোমের মতো: ইতিহাস শেষ হলে, যে ট্যাব থেকে খুলেছিল সেখানে ফেরা (ওয়ার্কস্পেস ট্যাব বন্ধ না করে রাখি, কাজ চলতে পারে)
