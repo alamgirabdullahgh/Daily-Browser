@@ -18,6 +18,8 @@
 - Settings: Address bar (উপরে/নিচে), Theme (ডার্ক, প্রাথমিক), Safety check (প্রাথমিক)
 - ট্যাব-গ্রুপ: টেনে বা Select tabs থেকে গ্রুপ, রং, গুটানো কার্ড, গ্রুপ খোলা, নাম বদল (এমুলেটরে যাচাই; ফোনে নয়)
 
+- Settings-এর মূল পাতা: Chromium-এর ক্রম, আইকনহীন সারি, Autofill and passwords ও Appearance উপ-পাতা (এমুলেটরে যাচাই)
+
 ## নেই (এই ক্রমে)
 1. ⋮ মেনু: Save and share/More tools সাবমেনু (Chromium-এ শর্তসাপেক্ষ, আগে যাচাই)
 2. Settings: Tabs; Autofill-এর ঠিকানা/পেমেন্ট পর্দা; ডার্ক থিমের বাকি অংশ (হোম পাতা, ডায়ালগ, স্থায়ী রং)

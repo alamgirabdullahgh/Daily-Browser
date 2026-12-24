@@ -2151,22 +2151,19 @@ class MainActivity : Activity() {
         fun open(action: String, pkg: Boolean = false) = try {
             startActivity(Intent(action).apply { if (pkg) putExtra("android.provider.extra.APP_PACKAGE", packageName) })
         } catch (_: Exception) { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+        // ক্রম ও আইকনহীন সারি: Chromium-এর main_preferences.xml অনুযায়ী
         val rows = listOf(
             ChromeSettings.Row("", Cs.basics, null) {},
             ChromeSettings.Row(ChromeUi.SEARCH, "Search engine", engines[engineIndex()].first) { pickEngine() },
-            ChromeSettings.Row(ChromeUi.KEY, Cs.passwords, null) { hideChromePage(); AutoLogin.credsDialog(this) },
+            ChromeSettings.Row(ChromeUi.TUNE, "Address bar", if (barAtBottom()) "Bottom" else "Top") { pickBarPosition() },
             ChromeSettings.Row(ChromeUi.SHIELD, Cs.privacy, Cs.clearBrowsingData) { deleteBrowsingData() },
-            ChromeSettings.Row(ChromeUi.BELL, Cs.notifications, null) { open("android.settings.APP_NOTIFICATION_SETTINGS", true) },
+            ChromeSettings.Row(ChromeUi.SHIELD, "Safety check", null) { safetyCheck() },
             ChromeSettings.Row(ChromeUi.GLOBE, Cs.defaultBrowser, null) { open("android.settings.MANAGE_DEFAULT_APPS_SETTINGS") },
+            ChromeSettings.Row(ChromeUi.KEY, "Autofill and passwords", null) { showAutofillPage() },
             ChromeSettings.Row("", Cs.advanced, null) {},
             ChromeSettings.Row(ChromeUi.HOME, "Homepage", Store.prefs(this).getString("homepage", "").orEmpty().ifEmpty { "New tab page" }) { editHomepage() },
-            ChromeSettings.Row(ChromeUi.TUNE, "Address bar", if (barAtBottom()) "Bottom" else "Top") { pickBarPosition() },
-            ChromeSettings.Row(ChromeUi.TUNE, "Theme", themes[Store.prefs(this).getInt("theme", 1)]) { pickTheme() },
-            ChromeSettings.Row(ChromeUi.KEY, "Autofill forms", if (Store.prefs(this).getBoolean("autofill", true)) "On" else "Off") {
-                Store.prefs(this).edit().putBoolean("autofill", !Store.prefs(this).getBoolean("autofill", true)).apply()
-                tabs.forEach { applyView(it) }; hideChromePage(); showSettingsPage()
-            },
-            ChromeSettings.Row(ChromeUi.SHIELD, "Safety check", null) { safetyCheck() },
+            ChromeSettings.Row(ChromeUi.BELL, Cs.notifications, null) { open("android.settings.APP_NOTIFICATION_SETTINGS", true) },
+            ChromeSettings.Row(ChromeUi.TUNE, "Appearance", "Theme") { showAppearancePage() },
             ChromeSettings.Row(ChromeUi.TUNE, Cs.accessibility, null) { pickTextSize() },
             ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { showSiteSettings() },
             ChromeSettings.Row(ChromeUi.TRANSLATE, Cs.languages, null) { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) },
@@ -2176,10 +2173,30 @@ class MainActivity : Activity() {
                 val info = "Application version: Daily Browser $ver\nOperating system: Android ${android.os.Build.VERSION.RELEASE}\nWebView: $wv"
                 AlertDialog.Builder(this).setTitle(Cs.aboutApp).setMessage(info).setPositiveButton("OK", null).setNeutralButton("Copy") { _, _ -> copyText(info) }.show()
             })
+        showSettingsList(rows, Cs.settings, false) { hideChromePage() }
+    }
+
+    private fun showSettingsList(rows: List<ChromeSettings.Row>, heading: String, icons: Boolean, back: () -> Unit) {
         hideChromePage()
-        val p = ChromeSettings(this, rows, { hideChromePage() })
+        val p = ChromeSettings(this, rows, back, heading, icons)
         chromeSettings = p
         findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun showAutofillPage() {
+        val on = Store.prefs(this).getBoolean("autofill", true)
+        showSettingsList(listOf(
+            ChromeSettings.Row(ChromeUi.KEY, Cs.passwords, null) { hideChromePage(); AutoLogin.credsDialog(this) },
+            ChromeSettings.Row(ChromeUi.KEY, "Autofill forms", if (on) "On" else "Off") {
+                Store.prefs(this).edit().putBoolean("autofill", !on).apply()
+                tabs.forEach { applyView(it) }; showAutofillPage()
+            }), "Autofill and passwords", false) { showSettingsPage() }
+    }
+
+    private fun showAppearancePage() {
+        showSettingsList(listOf(
+            ChromeSettings.Row(ChromeUi.TUNE, "Theme", themes[Store.prefs(this).getInt("theme", 1)]) { pickTheme() }
+        ), "Appearance", false) { showSettingsPage() }
     }
     private var chromeSettings: ChromeSettings? = null
 
@@ -2190,7 +2207,7 @@ class MainActivity : Activity() {
             .setSingleChoiceItems(themes, Store.prefs(this).getInt("theme", 1)) { d, i ->
                 Store.prefs(this).edit().putInt("theme", i).apply(); d.dismiss()
                 Toast.makeText(this, "Close and reopen the app to apply", Toast.LENGTH_LONG).show()
-                hideChromePage(); showSettingsPage()
+                showAppearancePage()
             }.show()
     }
 
@@ -4272,7 +4289,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         when {
             customView != null -> hideFullscreen()
             clearPage != null -> hideClearPage()
-            chromeSettings != null -> hideChromePage()
+            chromeSettings != null -> chromeSettings?.onClose?.invoke() ?: Unit
             chromePage != null -> { if (chromePage?.handleBack() != true) hideChromePage() }
             findBar.visibility == View.VISIBLE -> closeFind()
             overlay != null && picked != null -> { picked = null; showSwitcher() }

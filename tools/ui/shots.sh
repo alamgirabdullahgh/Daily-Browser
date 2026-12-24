@@ -59,12 +59,17 @@ adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 3
 tap 1015 200 2; shot app-05-pagemenu
 adb shell input keyevent KEYCODE_BACK; sleep 1
 # অ্যাপের ভেতরের পাতা (ইতিহাস / বুকমার্ক)
-app_inner(){ tap 1015 200 2; taptext "$1" 3 || echo "app menu item not found: $1" >> shots/notes.txt; shot "$2"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+app_inner(){ tap 1015 200 2; taptext "$1" 3 || { adb shell input swipe 800 1600 800 600 300; sleep 1; taptext "$1" 3; } || echo "app menu item not found: $1" >> shots/notes.txt; shot "$2"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
 app_inner "History" app-page-history
 app_inner "Find in page" app-page-find
 app_inner "Bookmarks" app-page-bookmarks
 app_inner "Downloads" app-page-downloads
 app_inner "Settings" app-page-settings
+# সেটিংসের ভেতরের দুটি পাতা
+tap 1015 200 2; taptext "Settings" 3 || { adb shell input swipe 800 1600 800 600 300; sleep 1; taptext "Settings" 3; }
+taptext "Autofill and passwords" 3; shot app-settings-autofill; adb shell input keyevent KEYCODE_BACK; sleep 1
+taptext "Appearance" 3; shot app-settings-appearance; adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell input keyevent KEYCODE_BACK; sleep 1
 # হোমের মেনু আবার যাচাই + আমাদের অ্যাপ বাংলা লোকেলে
 focus(){ echo "$1: $(adb shell dumpsys window | grep -m1 -i mCurrentFocus)" >> shots/notes.txt; }
 adb shell am force-stop $APP; adb logcat -c
@@ -104,6 +109,7 @@ tap 901 201 3; shot chrome-03-tabs
 adb shell input keyevent KEYCODE_BACK; sleep 1
 # মেনু থেকে ভেতরের পাতা খোলা (chrome:// ইন্টেন্ট কাজ করে না)
 chrome_inner(){  # $1=মেনুর লেখা  $2=ফাইলের নাম
+  adb shell am force-stop com.android.chrome; adb shell am start -n com.android.chrome/com.google.android.apps.chrome.Main >/dev/null 2>&1; sleep 8
   tap 1007 201 2
   taptext "$1" 4 || { adb shell input swipe 800 1400 800 500 300; sleep 1; taptext "$1" 4; } || { echo "menu item not found: $1" >> shots/notes.txt; adb shell input keyevent KEYCODE_BACK; return; }
   shot "$2"
