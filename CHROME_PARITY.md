@@ -16,9 +16,10 @@
 
 - Site settings: JavaScript; লিংকের Preview page; ছবি কপি ও শেয়ার; Bookmarks-এ ফোল্ডার
 - Settings: Address bar (উপরে/নিচে)
+- ট্যাব-গ্রুপ (প্রাথমিক): Select tabs থেকে নাম দিয়ে Group/Ungroup, পাশাপাশি সাজানো, মনে রাখা
 
 ## নেই (এই ক্রমে)
-1. ট্যাব-গ্রুপ
+1. ট্যাব-গ্রুপের বাকি অংশ: রং, একটাই কার্ডে গুটিয়ে রাখা, টেনে গ্রুপ করা
 2. ⋮ মেনু: Save and share/More tools সাবমেনু (Chromium-এ শর্তসাপেক্ষ, আগে যাচাই)
 3. Settings: Tabs, Appearance (ডার্ক থিম), Safety check, Autofill
 

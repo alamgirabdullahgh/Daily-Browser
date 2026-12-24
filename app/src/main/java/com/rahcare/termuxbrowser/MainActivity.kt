@@ -36,6 +36,7 @@ import org.json.JSONObject
 class Tab(val web: WebView) {
     val aid: String = AgentBrowser.nextId()   // Browser MCP-র ট্যাব আইডি (tab_N)
     var title = Cs.newTab
+    var group: String? = null   // Chrome-এর ট্যাব-গ্রুপের নাম
     var url = ""
     var jobKey: String? = null // কমান্ডের নিজস্ব ট্যাব হলে কাজের চাবি
     var site: String? = null   // ওয়ার্কস্পেস হলে তার আইডি (আলাদা লগইন-প্রোফাইলে চলে)
@@ -1651,13 +1652,14 @@ class MainActivity : Activity() {
     /** গ্রিডের বাছাই-মোড: null হলে সাধারণ অবস্থা */
     private var picked: MutableSet<Tab>? = null
     private fun selectionBar(sel: MutableSet<Tab>): View {
-        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(8)) }
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(8)) }
         fun btn(t: String, click: () -> Unit) = TextView(this).apply {
             text = t; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ChromeUi.PRIMARY); setPadding(dp(8), dp(12), dp(8), dp(12)); setOnClickListener { click() }
         }
         fun chosen() = tabs.filter { it in sel }
         fun links() = chosen().filter { it.url.startsWith("http") }
-        bar.addView(TextView(this).apply { text = "${chosen().size} selected"; textSize = 16f; setTextColor(ChromeUi.ON_SURFACE) }, LinearLayout.LayoutParams(0, -2, 1f))
+        val count = TextView(this).apply { text = "${chosen().size} selected"; textSize = 16f; setTextColor(ChromeUi.ON_SURFACE); setPadding(0, dp(8), 0, 0) }
+        bar.addView(btn("Group") { val c = chosen(); if (c.isNotEmpty()) groupTabs(c) })
         bar.addView(btn("Close") { val c = chosen(); picked = null; if (c.isEmpty()) showSwitcher() else c.forEach { closeTab(it) } })
         bar.addView(btn("Share") { val u = links().joinToString("\n") { it.url }; if (u.isNotEmpty()) shareText(u) })
         bar.addView(btn("Bookmark") {
@@ -1667,7 +1669,22 @@ class MainActivity : Activity() {
             picked = null; showSwitcher()
         })
         bar.addView(btn("Done") { picked = null; showSwitcher() })
-        return bar
+        return LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(count); addView(bar) }
+    }
+
+    /** বাছাই করা ট্যাবগুলোকে নাম দিয়ে গ্রুপ করে পাশাপাশি আনা; Ungroup চাপলে গ্রুপ থেকে বের হয় */
+    private fun groupTabs(chosen: List<Tab>) {
+        val name = android.widget.EditText(this).apply { setSingleLine(); hint = "Group name"; setText(chosen.firstNotNullOfOrNull { it.group }.orEmpty()) }
+        fun done(g: String?) {
+            chosen.forEach { it.group = g }
+            val order = tabs.toList().groupBy { it.group ?: it.aid }.values.flatten()   // একই গ্রুপ পাশাপাশি
+            tabs.clear(); tabs.addAll(order)
+            picked = null; save(); showSwitcher()
+        }
+        AlertDialog.Builder(this).setTitle("Tab group").setView(name)
+            .setPositiveButton("OK") { _, _ -> done(name.text.toString().trim().ifEmpty { "Group" }) }
+            .setNeutralButton("Ungroup") { _, _ -> done(null) }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun permKey(origin: String, what: String) = "perm_${what}_${origin.trimEnd('/')}"
@@ -3449,7 +3466,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
         fun round(v: View, r: Int) { v.clipToOutline = true; v.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(vw: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, vw.width, vw.height, dp(r).toFloat()) } } }
         if (keep == 0 && overlay == null) cur?.let { snap(it) }
-        val shown = if (switchQuery.isBlank()) tabs.toList() else tabs.filter { it.title.contains(switchQuery, true) || it.url.contains(switchQuery, true) }
+        val shown = if (switchQuery.isBlank()) tabs.toList() else tabs.filter { it.title.contains(switchQuery, true) || it.url.contains(switchQuery, true) || it.group?.contains(switchQuery, true) == true }
         for (r in shown.chunked(2)) {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) }; clipChildren = false }
             for (k in 0..1) {
@@ -3478,6 +3495,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                     if (pick != null) visibility = View.INVISIBLE   // বাছাই-মোডে ✕ নেই
                 }, LinearLayout.LayoutParams(dp(40), dp(40)))
                 card.addView(hd, LinearLayout.LayoutParams(-1, dp(40)))
+                t.group?.let { g -> card.addView(TextView(this).apply { text = "● $g"; textSize = 12f; maxLines = 1; typeface = Typeface.DEFAULT_BOLD; setTextColor(fg); setPadding(dp(8), 0, dp(8), dp(4)) }) }
                 val st = t.jobKey?.let { jk -> Jobs.find(jk)?.let { j -> if (j.status == "running") "চলছে…" else if (j.status == "ok") "সম্পন্ন ✓" else if (j.status == "stopped") "বন্ধ ■" else "ব্যর্থ ✗" } }
                 val th = thumbOf(t)
                 if (th != null && st == null) {
@@ -4059,7 +4077,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         keep.forEach { a.put(if (it.sleepUrl.isNotEmpty()) it.sleepUrl else if (it.isHome || it.url.isBlank()) "home" else (it.web.url?.takeIf { u -> u.startsWith("http") } ?: it.url)) }
         val sa = JSONArray(); keep.forEach { sa.put(it.site ?: "") }
         val jt = JSONArray(); tabs.forEach { t -> t.jobKey?.let { jt.put(it) } }
-        Store.prefs(this).edit().putString("tabs", a.toString()).putInt("cur", maxOf(0, keep.indexOf(cur))).putString("jobtabs", jt.toString()).putString("tabsite", sa.toString()).putString("tabused", JSONArray().also { u -> keep.forEach { u.put(it.lastUsed) } }.toString()).let { if (sync) it.commit() else it.apply() }
+        Store.prefs(this).edit().putString("tabs", a.toString()).putInt("cur", maxOf(0, keep.indexOf(cur))).putString("jobtabs", jt.toString()).putString("tabsite", sa.toString()).putString("tabgroup", JSONArray().also { g -> keep.forEach { g.put(it.group ?: "") } }.toString()).putString("tabused", JSONArray().also { u -> keep.forEach { u.put(it.lastUsed) } }.toString()).let { if (sync) it.commit() else it.apply() }
         Jobs.save(this, sync)
     }
 
@@ -4074,6 +4092,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                 val sid = sa.optString(i, "").ifBlank { null }
                 val t = newTab(null, sid)
                 used.add(t to ua.optLong(i, System.currentTimeMillis()))
+                t.group = JSONArray(Store.prefs(this).getString("tabgroup", "[]")).optString(i, "").ifBlank { null }
                 // ওয়ার্কস্পেস ট্যাবের আলাদা প্রোফাইল ফিরিয়ে আনা না গেলে সাইট লোড করি না (লগইন মিশে যেত)
                 if (u == "home" || (sid != null && t.site == null)) loadHome(t) else { t.url = u; if (i == Store.prefs(this).getInt("cur", 0) || !u.startsWith("http")) t.web.loadUrl(u) else t.sleepUrl = u }   // শুধু বর্তমান ট্যাব এখনই লোড; বাকিগুলো ট্যাবে গেলে (শুরুতে ৮টা একসাথে লোড হয়ে হ্যাং হওয়া এড়াতে)
             }
