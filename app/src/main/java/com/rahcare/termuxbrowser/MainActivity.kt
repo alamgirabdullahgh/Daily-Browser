@@ -580,6 +580,7 @@ class MainActivity : Activity() {
         frame.addView(root, FrameLayout.LayoutParams(-1, -1))
         frame.addView(updBtn, FrameLayout.LayoutParams(dp(170), dp(52), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(27) })
         setContentView(frame)
+        applyBarPosition()
 
         // আগের চালুর ইনকগনিটো প্রোফাইল (অ্যাপ হঠাৎ বন্ধ হলে থেকে যেতে পারে) মুছে দিই
         try {
@@ -2061,6 +2062,7 @@ class MainActivity : Activity() {
             ChromeSettings.Row(ChromeUi.GLOBE, Cs.defaultBrowser, null) { open("android.settings.MANAGE_DEFAULT_APPS_SETTINGS") },
             ChromeSettings.Row("", Cs.advanced, null) {},
             ChromeSettings.Row(ChromeUi.HOME, "Homepage", Store.prefs(this).getString("homepage", "").orEmpty().ifEmpty { "New tab page" }) { editHomepage() },
+            ChromeSettings.Row(ChromeUi.TUNE, "Address bar", if (barAtBottom()) "Bottom" else "Top") { pickBarPosition() },
             ChromeSettings.Row(ChromeUi.TUNE, Cs.accessibility, null) { pickTextSize() },
             ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { showSiteSettings() },
             ChromeSettings.Row(ChromeUi.TRANSLATE, Cs.languages, null) { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) },
@@ -2076,6 +2078,26 @@ class MainActivity : Activity() {
         findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
     }
     private var chromeSettings: ChromeSettings? = null
+
+    private fun barAtBottom() = Store.prefs(this).getBoolean("bar_bottom", false)
+
+    /** Chrome-এর Address bar সেটিং: ঠিকানা-বার (ও তার কপি/পেস্ট সারি) উপরে বা নিচে */
+    private fun applyBarPosition() {
+        val root = topBar.parent as? LinearLayout ?: return
+        root.removeView(addrActions); root.removeView(topBar)
+        if (barAtBottom()) { root.addView(addrActions); root.addView(topBar) }
+        else { root.addView(topBar, 0); root.addView(addrActions, root.indexOfChild(progress)) }
+        // ভাসমান আপডেট বোতাম যেন নিচের বার ঢেকে না দেয়
+        (updBtn.layoutParams as? FrameLayout.LayoutParams)?.let { it.bottomMargin = dp(if (barAtBottom()) 84 else 27); updBtn.layoutParams = it }
+    }
+
+    private fun pickBarPosition() {
+        AlertDialog.Builder(this).setTitle("Address bar")
+            .setSingleChoiceItems(arrayOf("Top", "Bottom"), if (barAtBottom()) 1 else 0) { d, i ->
+                Store.prefs(this).edit().putBoolean("bar_bottom", i == 1).apply()
+                applyBarPosition(); d.dismiss(); hideChromePage(); showSettingsPage()
+            }.show()
+    }
 
     private fun showBookmarks(folder: String? = null) {
         val page = ChromePage(this, folder ?: Cs.bookmarks, Cs.bookmarksEmpty, null,

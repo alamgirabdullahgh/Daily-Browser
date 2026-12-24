@@ -14,13 +14,13 @@
 
 - Delete browsing data: পূর্ণ পর্দা, Time range (৬টি), ইতিহাস/কুকি/ক্যাশ/ট্যাব/সাইট সেটিংস, শুরুর বাছাই Chromium-এর মতো (প্রথম তিনটি, শেষ ঘণ্টা)। তফাত: WebView-এ কুকি/ক্যাশ সময় ধরে মোছা যায় না (কুকির আগে জিজ্ঞেস করে); Autofill ডেটা ও পাসওয়ার্ডের সারি নেই; ওয়ার্কস্পেস ট্যাব বন্ধ হয় না
 
+- Site settings: JavaScript; লিংকের Preview page; ছবি কপি ও শেয়ার; Bookmarks-এ ফোল্ডার
+- Settings: Address bar (উপরে/নিচে)
+
 ## নেই (এই ক্রমে)
 1. ট্যাব-গ্রুপ
 2. ⋮ মেনু: Save and share/More tools সাবমেনু (Chromium-এ শর্তসাপেক্ষ, আগে যাচাই)
-3. Site settings: JavaScript
-4. Settings: Tabs, Appearance (ডার্ক থিম), Address bar, Safety check, Autofill
-5. Bookmarks-এ ফোল্ডার
-6. লিংকের Preview page, ছবি কপি ও ফাইল হিসেবে শেয়ার
+3. Settings: Tabs, Appearance (ডার্ক থিম), Safety check, Autofill
 
 ## সম্ভব নয় (Android WebView-এর অ্যাপ)
 - Google অ্যাকাউন্ট সিঙ্ক, Chrome-এর পাসওয়ার্ড ম্যানেজার, এক্সটেনশন-নির্ভর বা Chrome-এর ভেতরের Google সেবা
