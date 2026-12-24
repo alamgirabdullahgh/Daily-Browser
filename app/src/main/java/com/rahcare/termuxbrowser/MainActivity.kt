@@ -1649,7 +1649,7 @@ class MainActivity : Activity() {
             .setNeutralButton("Share") { _, _ -> val u = links().joinToString("\n") { it.url }; if (u.isNotEmpty()) shareText(u) }
             .setNegativeButton("Bookmark") { _, _ ->
                 val add = links().filter { !it.incognito && !Bookmarks.has(this, it.url) }
-                add.forEach { Bookmarks.toggle(this, it.title, it.url) }
+                add.forEach { Bookmarks.add(this, it.title, it.url) }
                 Toast.makeText(this, "${add.size} bookmarked", Toast.LENGTH_SHORT).show(); refreshHomes()
             }.show()
     }
