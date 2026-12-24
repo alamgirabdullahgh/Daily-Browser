@@ -10,6 +10,7 @@
 - ⋮ মেনু: Zoom (শুধু লেখার আকার), Open with
 - History ও Bookmarks: লম্বা চাপে একাধিক বাছাই (নতুন ট্যাব, Incognito, কপি, শেয়ার, সম্পাদনা, মোছা); Homepage সেটিং; Downloads-এ একাধিক বাছাই (শেয়ার, মোছা)
 - Site settings: third-party cookies, সাইটভেদে ক্যামেরা/মাইক/লোকেশনের পছন্দ মনে রাখা ও রিসেট
+- ⋮ মেনুর ক্রম ও Add to group (Chromium 159-এর ফোন-মেনু অনুযায়ী)। "Save and share/More tools" সাবমেনু ফোনে যোগ হবে না: SubmenusInAppMenu ফিচারটি Chromium 159-এ ডিফল্টে বন্ধ
 - ট্যাব-তালিকা: নতুন ট্যাব, Select tabs (গ্রিডের ভেতরে), Close all, টেনে সাজানো
 
 - Delete browsing data: পূর্ণ পর্দা, Time range (৬টি), ইতিহাস/কুকি/ক্যাশ/ট্যাব/সাইট সেটিংস, শুরুর বাছাই Chromium-এর মতো (প্রথম তিনটি, শেষ ঘণ্টা)। তফাত: WebView-এ কুকি/ক্যাশ সময় ধরে মোছা যায় না (কুকির আগে জিজ্ঞেস করে); Autofill ডেটা ও পাসওয়ার্ডের সারি নেই; ওয়ার্কস্পেস ট্যাব বন্ধ হয় না
@@ -23,8 +24,7 @@
 - Settings-এর মূল পাতা: Chromium-এর ক্রম, আইকনহীন সারি, Autofill and passwords ও Appearance উপ-পাতা (এমুলেটরে যাচাই)
 
 ## নেই (এই ক্রমে)
-1. ⋮ মেনু: Save and share/More tools সাবমেনু (Chromium-এ শর্তসাপেক্ষ, আগে যাচাই)
-2. Settings: Autofill-এর ঠিকানা/পেমেন্ট পর্দা
+1. Settings: Autofill-এর ঠিকানা/পেমেন্ট পর্দা
 
 ## সম্ভব নয় (Android WebView-এর অ্যাপ)
 - Google অ্যাকাউন্ট সিঙ্ক, Chrome-এর পাসওয়ার্ড ম্যানেজার, এক্সটেনশন-নির্ভর বা Chrome-এর ভেতরের Google সেবা
