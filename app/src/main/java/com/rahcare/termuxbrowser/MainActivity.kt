@@ -1957,7 +1957,7 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(this).setTitle(Cs.aboutApp).setMessage(info).setPositiveButton("OK", null).setNeutralButton("Copy") { _, _ -> copyText(info) }.show()
             })
         hideChromePage()
-        val p = ChromeSettings(this, rows) { hideChromePage() }
+        val p = ChromeSettings(this, rows, { hideChromePage() })
         chromeSettings = p
         findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
     }
