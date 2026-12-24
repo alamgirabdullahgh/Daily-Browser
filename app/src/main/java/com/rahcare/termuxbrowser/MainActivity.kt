@@ -1943,7 +1943,7 @@ class MainActivity : Activity() {
             }.setNegativeButton("Cancel", null).show()
     }
     /** Chrome-এর "Delete browsing data": কুকি শুরুতে বাছা থাকে না, যাতে অজান্তে লগ-আউট না হয় */
-    private fun deleteBrowsingData() {
+    private fun deleteBrowsingData(after: () -> Unit = {}) {
         val names = arrayOf("Browsing history", "Cookies and site data (signs you out; workspace logins are kept)", "Cached images and files")
         val on = booleanArrayOf(true, false, true)
         AlertDialog.Builder(this).setTitle("Delete browsing data")
@@ -1952,7 +1952,7 @@ class MainActivity : Activity() {
                 if (on[0]) History.clear(this)
                 if (on[1]) { CookieManager.getInstance().removeAllCookies(null); WebStorage.getInstance().deleteAllData() }
                 if (on[2]) cur?.web?.clearCache(true)
-                refreshHomes(); Toast.makeText(this, "Browsing data deleted", Toast.LENGTH_SHORT).show()
+                refreshHomes(); Toast.makeText(this, "Browsing data deleted", Toast.LENGTH_SHORT).show(); after()
             }.setNegativeButton("Cancel", null).show()
     }
 
@@ -2032,7 +2032,7 @@ class MainActivity : Activity() {
             load = { History.all(this).take(300).map { ChromePage.Item(it.first, it.second, it.third) } },
             onOpen = { u -> hideChromePage(); openUrl(u) },
             onRemove = { i -> History.remove(this, i.url) },
-            onClear = { History.clear(this) }, onClose = { hideChromePage() }, onSelection = { sel, done -> selectionMenu(sel, false, done) }))
+            onClear = { deleteBrowsingData { if (chromePage != null) showHistory() } }, onClose = { hideChromePage() }, onSelection = { sel, done -> selectionMenu(sel, false, done) }))
     }
 
     private fun printCur() {
@@ -3242,7 +3242,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                 27 -> newIncognito()
                 904 -> { picked = mutableSetOf(); showSwitcher() }
                 902 -> tabs.toList().forEach { closeTab(it) }
-                903 -> showHistory()
+                903 -> deleteBrowsingData()
                 6 -> showSettingsPage()
             }
         }
@@ -3605,7 +3605,6 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         m.menu.add(0, 62, 3, "একসাথে ওয়ার্কস্পেস বানান + অটো-লগইন")
                 m.menu.add(0, 82, 0, if (Macro.isRecording()) "⏹ রেকর্ডার বন্ধ করুন (সেভ হবে)" else "🔴 রেকর্ডার চালু করুন")
         m.menu.add(0, 6, 5, "অ্যাপ অনুমতি (সেটিংস)")
-        m.menu.add(0, 7, 6, "ব্রাউজিং ডেটা মুছুন")
         cur?.takeIf { it.site != null }?.let { m.menu.add(0, 9, 0, "🔁 এই চ্যাট অন্য ওয়ার্কস্পেসে নিন") }
         cur?.takeIf { it.site == null && it.jobKey == null && !it.isHome && it.url.startsWith("http") }?.let { m.menu.add(0, 11, 1, "🌐 এই সাইটকে ওয়ার্কস্পেস বানান (আলাদা লগইন)") }
         cur?.site?.let { sid -> Sites.all(this).firstOrNull { it.id == sid }?.takeIf { isStudio(it) }?.let { m.menu.add(0, 80, 1, "🔑 এই AI Studio থেকে API key নিয়ে এজেন্ট বানান") } }
@@ -3697,8 +3696,6 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                 4 -> manage()
                 5 -> status()
                 6 -> showSettingsPage()
-                7 -> { WebStorage.getInstance().deleteAllData(); CookieManager.getInstance().removeAllCookies(null)
-                    tabs.forEach { t -> t.web.clearCache(true); t.web.clearHistory() }; Toast.makeText(this, "মুছে ফেলা হয়েছে", Toast.LENGTH_SHORT).show() }
             }
             true
         }
@@ -3799,7 +3796,6 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         es.add(ChromeUi.E.Row(30, Cs.downloads, ChromeUi.DOWNLOAD_DONE))
         es.add(ChromeUi.E.Row(21, Cs.bookmarks, ChromeUi.STAR))
         es.add(ChromeUi.E.Row(31, Cs.recentTabs, ChromeUi.RECENT))
-        es.add(ChromeUi.E.Row(35, "Delete browsing data", ChromeUi.DELETE))
         es.add(ChromeUi.E.Sep)
         if (onPage) es.add(ChromeUi.E.Row(24, Cs.share, ChromeUi.SHARE))
         if (onPage) es.add(ChromeUi.E.Row(23, Cs.findInPage, ChromeUi.FIND))
@@ -3828,7 +3824,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         es.add(ChromeUi.E.Sep)
         es.add(ChromeUi.E.Row(900, "Daily Browser v$vName.${Updater.curVer(this)}", ChromeUi.SHARE))
         ChromeUi.showMenu(this, anchor, btns, es) { id ->
-            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 35 -> deleteBrowsingData(); 36 -> pickTextSize(); 37 -> openWith(); 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
+            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 36 -> pickTextSize(); 37 -> openWith(); 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
         }
     }
 

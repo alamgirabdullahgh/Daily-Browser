@@ -5,7 +5,7 @@
 ## আছে
 - ঠিকানা-বার: ফোকাস-পর্দা, সাজেশন, মাইক, লেন্স, সম্পর্কিত ও সাম্প্রতিক খোঁজ
 - লম্বা চাপ: লিংক, ছবি, ট্যাব-সংখ্যা, ঠিকানা, সাজেশন, টাইল
-- ⋮ মেনু: নতুন ট্যাব/Incognito, History, Downloads, Bookmarks, Recent tabs, Delete browsing data, Share, Find, Translate, Add to home, Desktop site, Settings, Help
+- ⋮ মেনু: নতুন ট্যাব/Incognito, History (ভেতরে Delete browsing data), Downloads, Bookmarks, Recent tabs, Share, Find, Translate, Add to home, Desktop site, Settings, Help
 - Settings: Search engine, Passwords, Privacy (Delete browsing data), Notifications, Default browser, Accessibility (লেখার আকার), Site settings (ক্যামেরা, মাইক, লোকেশন, পপ-আপ), Languages, Downloads, About
 - ⋮ মেনু: Zoom (শুধু লেখার আকার), Open with
 - History ও Bookmarks: লম্বা চাপে একাধিক বাছাই (নতুন ট্যাব, Incognito, কপি, শেয়ার, সম্পাদনা, মোছা); Homepage সেটিং
@@ -22,3 +22,6 @@
 
 ## সম্ভব নয় (Android WebView-এর অ্যাপ)
 - Google অ্যাকাউন্ট সিঙ্ক, Chrome-এর পাসওয়ার্ড ম্যানেজার, এক্সটেনশন-নির্ভর বা Chrome-এর ভেতরের Google সেবা
+
+## মালিকের পছন্দ (Chrome-এর চেয়ে আগে)
+- ⋮ মেনুতে আলাদা "ব্রাউজিং ডেটা মুছুন" সারি রাখা যাবে না; মোছার কাজ History-র ভেতর থেকে।
