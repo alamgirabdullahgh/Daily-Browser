@@ -172,7 +172,7 @@ draw();
         val tilesHtml = tileAll.take(7).joinToString("") { t ->
             // ওয়েবসাইটের টাইলে সাইটের লোগো (না পেলে অক্ষরটাই থাকে); ওয়ার্কস্পেসে অক্ষরই থাকে, নইলে সব claude.ai একরকম দেখাত
             val host = if (t.second.startsWith("https://")) t.second.removePrefix("https://").substringBefore('/') else ""
-            val logo = if (host.isEmpty()) "" else "<img alt='' src=\"${Fav.dataUri(c, host) ?: "https://$host/favicon.ico"}\" onerror='this.remove()'>"
+            val logo = if (host.isEmpty()) "" else "<img alt=''${if (ChromeUi.dark && host.removePrefix("www.") == "github.com") " style='filter:invert(1)'" else ""} src=\"${Fav.dataUri(c, host) ?: "https://$host/favicon.ico"}\" onerror='this.remove()'>"
             "<a class=sc href=\"${t.second}\"><span class=ci>${mono(t.first)}$logo</span><span class=lb>${esc(t.first.take(18))}</span></a>"
         }
         return """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">

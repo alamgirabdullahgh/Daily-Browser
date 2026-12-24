@@ -32,6 +32,7 @@ object ChromeUi {
     val PILL_TONAL get() = c("#C8D5CC", "#33473A")
     val CHIP_SEL get() = c("#D2E8D3", "#24512F")
     val FAV_BG get() = c("#F3F3F3", "#2D2E30")
+    val HINT get() = c("#6F7881", "#9AA0A6")
     val DISABLED get() = c("#C6C6C6", "#5E5E5E")
 
     // Material আইকন (24x24 ভিউপোর্ট)

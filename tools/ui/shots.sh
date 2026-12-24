@@ -94,6 +94,35 @@ adb shell input draganddrop 810 770 280 770 2500; sleep 3; shot app-11-grouped
 tap 280 770 3; shot app-12-group-open
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
 
+# ---- ডার্ক থিম (debug বিল্ডে run-as দিয়ে পছন্দ বদল) ----
+theme(){ adb shell am force-stop $APP
+  adb exec-out run-as $APP cat shared_prefs/browser.xml > /tmp/p.xml
+  python3 - "$1" <<'PY'
+import re,sys
+s=open('/tmp/p.xml').read()
+s=re.sub(r'\s*<int name="theme"[^>]*/>','',s).replace('<map />','<map>\n</map>')
+s=s.replace('</map>','    <int name="theme" value="%s" />\n</map>'%sys.argv[1])
+open('/tmp/p.xml','w').write(s)
+PY
+  adb shell "run-as $APP sh -c 'cat > shared_prefs/browser.xml'" < /tmp/p.xml
+  adb shell am start -n $APP/.MainActivity >/dev/null 2>&1; sleep 12; taptext "পরে" 2 || true; }
+DISM=1
+theme 2
+shot appdark-01-home
+tap 1015 200 3; shot appdark-02-menu; adb shell input keyevent KEYCODE_BACK; sleep 1
+tap 903 198 3; shot appdark-03-tabs; adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am start -a android.intent.action.VIEW -d https://example.com -n $APP/.MainActivity >/dev/null 2>&1; sleep 8
+shot appdark-04-page
+taptext "example.com" 3 || true; shot appdark-05-address
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1
+app_inner "History" appdark-page-history
+app_inner "Bookmarks" appdark-page-bookmarks
+app_inner "Downloads" appdark-page-downloads
+app_inner "Settings" appdark-page-settings
+app_inner "Find in page" appdark-page-find
+theme 1
+DISM=0
+
 # ---- আসল Chrome ----
 adb shell input keyevent KEYCODE_HOME; sleep 1
 adb shell 'echo "_ --no-first-run --disable-fre --no-default-browser-check" > /data/local/tmp/chrome-command-line; chmod 755 /data/local/tmp/chrome-command-line' || true

@@ -346,7 +346,8 @@ class MainActivity : Activity() {
         if (ChromeUi.dark) setTheme(R.style.AppThemeDark)
         window.statusBarColor = ChromeUi.SURFACE
         window.navigationBarColor = ChromeUi.SURFACE
-        window.decorView.systemUiVisibility = if (ChromeUi.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        window.decorView.systemUiVisibility = if (ChromeUi.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+            (if (android.os.Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
         desktop = Store.prefs(this).getBoolean("desktop", false)
         autoSwitch = Store.prefs(this).getBoolean("autoswitch", true)
         AgentBrowser.start(this, agentHost)   // CLI-দের ব্রাউজার-হাত (127.0.0.1:7691)
@@ -362,7 +363,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, dp(6), 0); setBackgroundColor(ChromeUi.SURFACE)
         }
         fun icon(t: String, size: Float = 22f, click: () -> Unit) = TextView(this).apply {
-            text = t; textSize = size; gravity = Gravity.CENTER; setTextColor(Color.parseColor("#374151"))
+            text = t; textSize = size; gravity = Gravity.CENTER; setTextColor(ChromeUi.ON_VAR)
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(44)); setOnClickListener { click() }
         }
         // ---- Chrome-এর টুলবার: হোম | ঠিকানা-পিল | (চলমান কাজ) | ট্যাব-সংখ্যা | ⋮ ----
@@ -392,7 +393,7 @@ class MainActivity : Activity() {
         }
         address = EditText(this).apply {
             setSingleLine(); textSize = 16f; hint = "Search or type web address"; background = null
-            setTextColor(ChromeUi.ON_SURFACE); setHintTextColor(Color.parseColor("#6F7881"))
+            setTextColor(ChromeUi.ON_SURFACE); setHintTextColor(ChromeUi.HINT)
             setPadding(dp(10), 0, dp(14), 0); imeOptions = EditorInfo.IME_ACTION_GO
             inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI or android.text.InputType.TYPE_CLASS_TEXT
             setOnEditorActionListener { _, a, e ->
@@ -509,7 +510,7 @@ class MainActivity : Activity() {
         root.addView(sw, LinearLayout.LayoutParams(-1, -2))
         addrActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setBackgroundColor(Color.WHITE); setPadding(dp(8), dp(4), dp(8), dp(6)); visibility = View.GONE
+            setBackgroundColor(ChromeUi.SURFACE); setPadding(dp(8), dp(4), dp(8), dp(6)); visibility = View.GONE
         }
         root.addView(addrActions, LinearLayout.LayoutParams(-1, -2))
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; visibility = View.GONE }
@@ -3637,7 +3638,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                 if (logo != null) hd.addView(ImageView(this).apply { setImageBitmap(logo) }, LinearLayout.LayoutParams(dp(20), dp(20)))
                 else hd.addView(TextView(this).apply {
                     text = ((if (t.isHome) Cs.newTab else t.title).firstOrNull { it.isLetterOrDigit() } ?: '•').toString(); textSize = 11f; gravity = Gravity.CENTER
-                    typeface = Typeface.DEFAULT_BOLD; setTextColor(if (sel) ChromeUi.PRIMARY else Color.WHITE)
+                    typeface = Typeface.DEFAULT_BOLD; setTextColor(if (sel) ChromeUi.PRIMARY else ChromeUi.SURFACE)
                     background = bg(if (sel) Color.WHITE else ChromeUi.ON_VAR, 10)
                 }, LinearLayout.LayoutParams(dp(20), dp(20)))
                 hd.addView(TextView(this).apply { text = if (t.isHome) Cs.newTab else t.title; textSize = 16f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; setTextColor(fg); setPadding(dp(8), 0, dp(4), 0) }, LinearLayout.LayoutParams(0, -2, 1f))
