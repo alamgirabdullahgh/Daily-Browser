@@ -1646,21 +1646,26 @@ class MainActivity : Activity() {
         chromeSettings = p
         findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
     }
-    /** ট্যাব-তালিকার "Select tabs": কয়েকটা বেছে একসাথে বন্ধ, লিংক শেয়ার বা বুকমার্ক */
-    private fun selectTabs() {
-        val list = tabs.toList()
-        val on = BooleanArray(list.size)
-        fun picked() = list.filterIndexed { i, t -> on[i] && t in tabs }
-        fun links() = picked().filter { it.url.startsWith("http") }
-        AlertDialog.Builder(this).setTitle("Select tabs")
-            .setMultiChoiceItems(list.map { if (it.isHome) Cs.newTab else it.title.ifBlank { it.url } }.toTypedArray(), on) { _, i, c -> on[i] = c }
-            .setPositiveButton("Close tabs") { _, _ -> picked().forEach { closeTab(it) } }
-            .setNeutralButton("Share") { _, _ -> val u = links().joinToString("\n") { it.url }; if (u.isNotEmpty()) shareText(u) }
-            .setNegativeButton("Bookmark") { _, _ ->
-                val add = links().filter { !it.incognito && !Bookmarks.has(this, it.url) }
-                add.forEach { Bookmarks.add(this, it.title, it.url) }
-                Toast.makeText(this, "${add.size} bookmarked", Toast.LENGTH_SHORT).show(); refreshHomes()
-            }.show()
+    /** গ্রিডের বাছাই-মোড: null হলে সাধারণ অবস্থা */
+    private var picked: MutableSet<Tab>? = null
+    private fun selectionBar(sel: MutableSet<Tab>): View {
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(4), 0, dp(8)) }
+        fun btn(t: String, click: () -> Unit) = TextView(this).apply {
+            text = t; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ChromeUi.PRIMARY); setPadding(dp(8), dp(12), dp(8), dp(12)); setOnClickListener { click() }
+        }
+        fun chosen() = tabs.filter { it in sel }
+        fun links() = chosen().filter { it.url.startsWith("http") }
+        bar.addView(TextView(this).apply { text = "${chosen().size} selected"; textSize = 16f; setTextColor(ChromeUi.ON_SURFACE) }, LinearLayout.LayoutParams(0, -2, 1f))
+        bar.addView(btn("Close") { val c = chosen(); picked = null; if (c.isEmpty()) showSwitcher() else c.forEach { closeTab(it) } })
+        bar.addView(btn("Share") { val u = links().joinToString("\n") { it.url }; if (u.isNotEmpty()) shareText(u) })
+        bar.addView(btn("Bookmark") {
+            val add = links().filter { !it.incognito && !Bookmarks.has(this, it.url) }
+            add.forEach { Bookmarks.add(this, it.title, it.url) }
+            Toast.makeText(this, "${add.size} bookmarked", Toast.LENGTH_SHORT).show(); refreshHomes()
+            picked = null; showSwitcher()
+        })
+        bar.addView(btn("Done") { picked = null; showSwitcher() })
+        return bar
     }
 
     private fun permKey(origin: String, what: String) = "perm_${what}_${origin.trimEnd('/')}"
@@ -3207,6 +3212,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
 
     // ---------- ট্যাব তালিকা ----------
     private fun hideSwitcher() {
+        picked = null
         if (::swSearch.isInitialized && swSearch.text.isNotEmpty()) swSearch.setText("")
         overlay?.let { content.removeView(it) }; overlay = null
         if (::topBar.isInitialized) { topBar.visibility = View.VISIBLE; swBar.visibility = View.GONE }
@@ -3221,7 +3227,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
             when (id) {
                 1 -> { newTab(null); openHome() }
                 27 -> newIncognito()
-                904 -> selectTabs()
+                904 -> { picked = mutableSetOf(); showSwitcher() }
                 902 -> tabs.toList().forEach { closeTab(it) }
                 903 -> showHistory()
                 6 -> showSettingsPage()
@@ -3291,6 +3297,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(24)); clipChildren = false }
         val dragCards = mutableListOf<Pair<View, Tab>>()
         sv.addView(col)
+        picked?.let { col.addView(selectionBar(it)) }
         fun head(t: String) = TextView(this).apply {
             text = t; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ChromeUi.ON_VAR); setPadding(dp(2), dp(10), 0, dp(8))
         }
@@ -3303,11 +3310,12 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
             for (k in 0..1) {
                 val t = r.getOrNull(k)
                 if (t == null) { line.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f)); continue }
-                val sel = t === cur
+                val pick = picked
+                val sel = if (pick != null) t in pick else t === cur
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     background = bg(if (sel) ChromeUi.PRIMARY else ChromeUi.TAB_CARD, 22)
-                    setPadding(dp(4), 0, dp(4), dp(4)); setOnClickListener { select(t) }
+                    setPadding(dp(4), 0, dp(4), dp(4)); setOnClickListener { if (pick == null) select(t) else { if (!pick.remove(t)) pick.add(t); showSwitcher() } }
                 }
                 val fg = if (sel) Color.WHITE else ChromeUi.ON_SURFACE
                 val hd = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), 0, 0, 0) }
@@ -3322,6 +3330,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                 hd.addView(FrameLayout(this).apply {
                     addView(ChromeUi.PathIcon(this@MainActivity, ChromeUi.CLOSE, fg, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
                     setOnClickListener { closeTab(t) }
+                    if (pick != null) visibility = View.INVISIBLE   // বাছাই-মোডে ✕ নেই
                 }, LinearLayout.LayoutParams(dp(40), dp(40)))
                 card.addView(hd, LinearLayout.LayoutParams(-1, dp(40)))
                 val st = t.jobKey?.let { jk -> Jobs.find(jk)?.let { j -> if (j.status == "running") "চলছে…" else if (j.status == "ok") "সম্পন্ন ✓" else if (j.status == "stopped") "বন্ধ ■" else "ব্যর্থ ✗" } }
@@ -3332,7 +3341,7 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
                     card.addView(TextView(this).apply { text = st ?: (if (t.isHome) Cs.newTab else t.url); textSize = 13f; gravity = Gravity.CENTER
                         setTextColor(ChromeUi.ON_VAR); background = bg(ChromeUi.SURFACE, 12) }, LinearLayout.LayoutParams(-1, dp(200)))
                 }
-                dragCards.add(card to t); attachTabDrag(card, line, t, sv, dragCards)
+                if (pick == null) { dragCards.add(card to t); attachTabDrag(card, line, t, sv, dragCards) }
                 line.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply { if (k == 0) rightMargin = dp(8) else leftMargin = dp(8) })
             }
             col.addView(line)
@@ -3721,6 +3730,14 @@ return R('idle',null)}catch(e){return 'err'}})()"""
 
     private fun openTabNow(t: Tab) { select(t) }
 
+    /** পাতাটা ফোনের অন্য ব্রাউজার/অ্যাপে খোলা (নিজেকে বাদ দিয়ে) */
+    private fun openWith() {
+        val u = curPageUrl() ?: return
+        val pick = Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(u)), "Open with")
+        if (android.os.Build.VERSION.SDK_INT >= 24) pick.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName))
+        try { startActivity(pick) } catch (_: Exception) { Toast.makeText(this, "খোলার মতো অ্যাপ পাওয়া যায়নি", Toast.LENGTH_SHORT).show() }
+    }
+
     private fun showRecentTabs() {
         if (closedTabs.isEmpty()) { Toast.makeText(this, Cs.recentTabs, Toast.LENGTH_SHORT).show(); return }
         val items = closedTabs.map { it.first.ifBlank { it.second } }.toTypedArray()
@@ -3775,6 +3792,8 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         if (onPage) es.add(ChromeUi.E.Row(23, Cs.findInPage, ChromeUi.FIND))
         if (onPage) es.add(ChromeUi.E.Row(32, Cs.translate, ChromeUi.TRANSLATE))
         if (onPage) es.add(ChromeUi.E.Row(33, Cs.addToHome, ChromeUi.ADD_TO_HOME))
+        if (onPage) es.add(ChromeUi.E.Row(36, "Zoom", ChromeUi.FIND))
+        if (onPage) es.add(ChromeUi.E.Row(37, "Open with…", ChromeUi.SHARE))
         if (ct != null) es.add(ChromeUi.E.Row(70, Cs.desktopSite, ChromeUi.DESKTOP, null, deskOf(ct)))
         es.add(ChromeUi.E.Sep)
         es.add(ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
@@ -3796,7 +3815,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         es.add(ChromeUi.E.Sep)
         es.add(ChromeUi.E.Row(900, "Daily Browser v$vName.${Updater.curVer(this)}", ChromeUi.SHARE))
         ChromeUi.showMenu(this, anchor, btns, es) { id ->
-            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 35 -> deleteBrowsingData(); 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
+            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 35 -> deleteBrowsingData(); 36 -> pickTextSize(); 37 -> openWith(); 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
         }
     }
 
