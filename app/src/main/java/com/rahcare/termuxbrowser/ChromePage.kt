@@ -177,7 +177,7 @@ class ChromePage(
 }
 
 /** Chrome-ধাঁচের সেটিংস পাতা: শিরোনাম + ✕, নিচে আইকন-শিরোনাম-সারাংশ সারি */
-class ChromeSettings(private val a: Activity, private val rows: List<Row>, private val onClose: () -> Unit) {
+class ChromeSettings(private val a: Activity, private val rows: List<Row>, private val onClose: () -> Unit, private val heading: String = Cs.settings) {
     class Row(val icon: String, val title: String, val summary: String?, val onClick: () -> Unit)
     private fun dp(v: Int) = (v * a.resources.displayMetrics.density).toInt()
     val root = FrameLayout(a).apply { setBackgroundColor(ChromeUi.SURFACE); isClickable = true }
@@ -187,7 +187,7 @@ class ChromeSettings(private val a: Activity, private val rows: List<Row>, priva
         val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val back = ChromeUi.PathIcon(a, ChromeUi.BACK, ChromeUi.ON_SURFACE).apply { contentDescription = "Back"; setPadding(dp(12), dp(12), dp(12), dp(12)); setOnClickListener { onClose() } }
         bar.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(4) })
-        bar.addView(TextView(a).apply { text = Cs.settings; textSize = 22f; setTextColor(ChromeUi.ON_SURFACE) }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
+        bar.addView(TextView(a).apply { text = heading; textSize = 22f; setTextColor(ChromeUi.ON_SURFACE) }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(12) })
         col.addView(bar, LinearLayout.LayoutParams(-1, dp(56)))
         val list = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         for (r in rows) {

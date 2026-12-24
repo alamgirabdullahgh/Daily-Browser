@@ -1,0 +1,21 @@
+# Chrome-এর সাথে মিল: আছে / নেই
+
+উৎস: chromium/chromium (main_preferences.xml, TabbedAppMenuPropertiesDelegate, omnibox)। মালিকের স্থায়ী নির্দেশ: "নেই" তালিকা থেকে একটার পর একটা যোগ করতে থাকো, প্রতিবার জিজ্ঞেস করতে হবে না। যোগ হলে এই ফাইল হালনাগাদ করো। ফোনে পরীক্ষা না হওয়া পর্যন্ত "আছে" মানে শুধু বিল্ড সফল।
+
+## আছে
+- ঠিকানা-বার: ফোকাস-পর্দা, সাজেশন, মাইক, লেন্স, সম্পর্কিত ও সাম্প্রতিক খোঁজ
+- লম্বা চাপ: লিংক, ছবি, ট্যাব-সংখ্যা, ঠিকানা, সাজেশন, টাইল
+- ⋮ মেনু: নতুন ট্যাব/Incognito, History, Downloads, Bookmarks, Recent tabs, Delete browsing data, Share, Find, Translate, Add to home, Desktop site, Settings, Help
+- Settings: Search engine, Passwords, Privacy (Delete browsing data), Notifications, Default browser, Accessibility (লেখার আকার), Site settings (ক্যামেরা, মাইক, লোকেশন, পপ-আপ), Languages, Downloads, About
+- ট্যাব-তালিকা: নতুন ট্যাব, Select tabs (ডায়ালগে), Close all, টেনে সাজানো
+
+## নেই (এই ক্রমে)
+1. ট্যাব-গ্রুপ; গ্রিডের ভেতরেই Select tabs
+2. ⋮ মেনুর সাবমেনু: Save and share, More tools
+3. Site settings: JavaScript, third-party cookies, সাইটভেদে অনুমতি
+4. Settings: Homepage, Tabs, Appearance (ডার্ক থিম), Address bar, Safety check, Autofill
+5. History/Bookmarks/Downloads পর্দার ভেতরের ক্লিক (একাধিক বাছাই, ফোল্ডার, সম্পাদনা) যাচাই
+6. লিংকের Preview page, ছবি কপি ও ফাইল হিসেবে শেয়ার
+
+## সম্ভব নয় (Android WebView-এর অ্যাপ)
+- Google অ্যাকাউন্ট সিঙ্ক, Chrome-এর পাসওয়ার্ড ম্যানেজার, এক্সটেনশন-নির্ভর বা Chrome-এর ভেতরের Google সেবা

@@ -3,6 +3,7 @@
 লক্ষ্য: Daily Browser-এর ভেতরের এজেন্ট হাবকে জারভিসের মতো সহকারী বানানো।
 
 ## নাম
+- Chrome-এর সাথে মিলের কাজ: CHROME_PARITY.md দেখো ও হালনাগাদ করো।
 - হাবের দৃশ্যমান নাম: **Daily Agent** (agent-hub.html-এর title ও header)।
 - ফাইল/ক্লাসের নাম (AgentBus, AiAgent, AiRouter) বদলানো হয়নি, যাতে কিছু না ভাঙে।
 

@@ -680,6 +680,7 @@ class MainActivity : Activity() {
             }
         }
         if (need.isEmpty()) { r.deny(); return }
+        if ((android.Manifest.permission.CAMERA in need && !siteOn("cam")) || (android.Manifest.permission.RECORD_AUDIO in need && !siteOn("mic"))) { r.deny(); return }
         AlertDialog.Builder(this).setTitle("অনুমতি চাইছে")
             .setMessage("${r.origin.host ?: r.origin} এই সাইটটি ${names.joinToString(" ও ")} ব্যবহার করতে চায়। দেবেন?")
             .setPositiveButton("দিন") { _, _ ->
@@ -1033,6 +1034,7 @@ class MainActivity : Activity() {
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) { handler.post { askGeo(origin, callback) } }
         }
         w.setDownloadListener { u, ua, cd, mime, _ -> enqueueDownload(t, u, ua, cd, mime) }
+        applyView(t)
         tabs.add(t); select(t)
         if (url != null && !(site != null && siteOk == null) && !(incognito && !t.incognito)) w.loadUrl(url)
         return t
@@ -1616,7 +1618,44 @@ class MainActivity : Activity() {
     private lateinit var findCount: TextView
 
     /** সেভ করা লেখার আকার ট্যাবে প্রয়োগ করে */
+    private fun siteOn(k: String, def: Boolean = true) = Store.prefs(this).getBoolean("site_$k", def)
+    /** Chrome-এর Site settings: ক্যামেরা/মাইক/লোকেশন বন্ধ রাখলে সাইট চাইলেও মানা; পপ-আপ শুরুতে বন্ধ */
+    private fun showSiteSettings() {
+        fun row(icon: String, title: String, key: String, def: Boolean, onText: String, offText: String) =
+            ChromeSettings.Row(icon, title, if (siteOn(key, def)) onText else offText) {
+                Store.prefs(this).edit().putBoolean("site_$key", !siteOn(key, def)).apply()
+                tabs.forEach { applyView(it) }; showSiteSettings()
+            }
+        val rows = listOf(
+            row(ChromeUi.LENS, "Camera", "cam", true, "Ask first", "Blocked"),
+            row(ChromeUi.MIC, "Microphone", "mic", true, "Ask first", "Blocked"),
+            row(ChromeUi.GLOBE, "Location", "geo", true, "Ask first", "Blocked"),
+            row(ChromeUi.ADD_BOX, "Pop-ups and redirects", "popup", false, "Allowed", "Blocked"),
+            ChromeSettings.Row(ChromeUi.INFO, "App permissions", "Android settings") { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) })
+        hideChromePage()
+        val p = ChromeSettings(this, rows, { showSettingsPage() }, Cs.siteSettings)
+        chromeSettings = p
+        findViewById<ViewGroup>(android.R.id.content).addView(p.root, FrameLayout.LayoutParams(-1, -1))
+    }
+    /** ট্যাব-তালিকার "Select tabs": কয়েকটা বেছে একসাথে বন্ধ, লিংক শেয়ার বা বুকমার্ক */
+    private fun selectTabs() {
+        val list = tabs.toList()
+        val on = BooleanArray(list.size)
+        fun picked() = list.filterIndexed { i, t -> on[i] && t in tabs }
+        fun links() = picked().filter { it.url.startsWith("http") }
+        AlertDialog.Builder(this).setTitle("Select tabs")
+            .setMultiChoiceItems(list.map { if (it.isHome) Cs.newTab else it.title.ifBlank { it.url } }.toTypedArray(), on) { _, i, c -> on[i] = c }
+            .setPositiveButton("Close tabs") { _, _ -> picked().forEach { closeTab(it) } }
+            .setNeutralButton("Share") { _, _ -> val u = links().joinToString("\n") { it.url }; if (u.isNotEmpty()) shareText(u) }
+            .setNegativeButton("Bookmark") { _, _ ->
+                val add = links().filter { !it.incognito && !Bookmarks.has(this, it.url) }
+                add.forEach { Bookmarks.toggle(this, it.title, it.url) }
+                Toast.makeText(this, "${add.size} bookmarked", Toast.LENGTH_SHORT).show(); refreshHomes()
+            }.show()
+    }
+
     private fun applyView(t: Tab) {
+        try { t.web.settings.javaScriptCanOpenWindowsAutomatically = siteOn("popup", false) } catch (_: Exception) {}
         try { t.web.settings.textZoom = Store.prefs(this).getInt("textzoom", 100) } catch (_: Exception) {}
     }
 
@@ -1671,6 +1710,7 @@ class MainActivity : Activity() {
 
     // সাইট অবস্থান চাইলে: আগে ব্যবহারকারীকে জিজ্ঞেস, তারপর Android-এর অনুমতি
     private fun askGeo(origin: String, cb: GeolocationPermissions.Callback) {
+        if (!siteOn("geo")) { cb.invoke(origin, false, false); return }
         AlertDialog.Builder(this).setTitle("অবস্থান জানতে চায়")
             .setMessage("${Uri.parse(origin).host ?: origin} আপনার অবস্থান জানতে চায়। দেবেন?")
             .setPositiveButton("দিন") { _, _ ->
@@ -1908,7 +1948,7 @@ class MainActivity : Activity() {
             ChromeSettings.Row(ChromeUi.GLOBE, Cs.defaultBrowser, null) { open("android.settings.MANAGE_DEFAULT_APPS_SETTINGS") },
             ChromeSettings.Row("", Cs.advanced, null) {},
             ChromeSettings.Row(ChromeUi.TUNE, Cs.accessibility, null) { pickTextSize() },
-            ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
+            ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { showSiteSettings() },
             ChromeSettings.Row(ChromeUi.TRANSLATE, Cs.languages, null) { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) },
             ChromeSettings.Row(ChromeUi.DOWNLOAD_DONE, Cs.downloads, null) { hideChromePage(); showDownloads() },
             ChromeSettings.Row(ChromeUi.INFO, Cs.aboutApp, ver) {
@@ -3138,11 +3178,12 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
     private fun switcherMenu(anchor: View) {
         val es = listOf<ChromeUi.E>(
             ChromeUi.E.Row(1, Cs.newTab, ChromeUi.ADD_BOX), ChromeUi.E.Row(27, Cs.newIncognito, ChromeUi.INCOGNITO),
-            ChromeUi.E.Row(902, Cs.closeAllTabs, ChromeUi.CLOSE), ChromeUi.E.Row(903, Cs.deleteBrowsingData, ChromeUi.DELETE), ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
+            ChromeUi.E.Row(904, "Select tabs", ChromeUi.ADD_BOX), ChromeUi.E.Row(902, Cs.closeAllTabs, ChromeUi.CLOSE), ChromeUi.E.Row(903, Cs.deleteBrowsingData, ChromeUi.DELETE), ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
         ChromeUi.showMenu(this, anchor, emptyList(), es) { id ->
             when (id) {
                 1 -> { newTab(null); openHome() }
                 27 -> newIncognito()
+                904 -> selectTabs()
                 902 -> tabs.toList().forEach { closeTab(it) }
                 903 -> showHistory()
                 6 -> showSettingsPage()
