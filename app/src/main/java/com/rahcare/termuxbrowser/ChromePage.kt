@@ -60,7 +60,6 @@ class ChromePage(
         row.addView(titleView, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(16) })
         fun ic(path: String, desc: String, tint: Int = ChromeUi.ON_VAR, click: () -> Unit): ChromeUi.PathIcon =
             ChromeUi.PathIcon(a, path, tint).apply { contentDescription = desc; setPadding(dp(12), dp(12), dp(12), dp(12)); setOnClickListener { click() } }
-        if (downloads) row.addView(ic(ChromeUi.SETTINGS, "Settings", ChromeUi.ON_SURFACE) { onGear?.invoke() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         row.addView(ic(ChromeUi.SEARCH, "Search", ChromeUi.ON_SURFACE) { toggleSearch(true) }, LinearLayout.LayoutParams(dp(48), dp(48)))
         moreBtn = ic(ChromeUi.MORE, "Selection options", ChromeUi.ON_SURFACE) { onSelection?.invoke(load().filter { key(it) in selected }) { endSelection() } }.also {
             it.visibility = View.GONE; row.addView(it, LinearLayout.LayoutParams(dp(48), dp(48)))
