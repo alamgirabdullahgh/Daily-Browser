@@ -380,13 +380,11 @@ class MainActivity : Activity() {
         val urlClear = cBtn(ChromeUi.CLOSE, 40) { address.setText("") }
         urlClear.visibility = View.GONE
         siteIcon = ChromeUi.PathIcon(this, ChromeUi.TUNE, ChromeUi.ON_VAR, 20)
-        val urlPlus = cBtn(ChromeUi.ADD, 40) { closeUrlFocus(); newTab(null); openHome() }
         val urlMic = cBtn(ChromeUi.MIC, 44) { omniVoice() }
         val urlLens = cBtn(ChromeUi.LENS, 44) { omniLens() }
-        listOf(urlPlus, urlMic, urlLens).forEach { it.visibility = View.GONE }
+        listOf(urlMic, urlLens).forEach { it.visibility = View.GONE }
         fun urlButtons() {
             val f = address.hasFocus(); val empty = address.text.isEmpty()
-            urlPlus.visibility = if (f) View.VISIBLE else View.GONE
             urlMic.visibility = if (f && empty) View.VISIBLE else View.GONE
             urlLens.visibility = urlMic.visibility
             urlClear.visibility = if (f && !empty) View.VISIBLE else View.GONE
@@ -421,7 +419,6 @@ class MainActivity : Activity() {
             if (v.hasFocus() || u == null) false   // লেখার সময় সাধারণ কপি/পেস্ট মেনু
             else { copyText(u); true }
         }
-        pill.addView(urlPlus, LinearLayout.LayoutParams(dp(40), dp(40)))
         pill.addView(siteIcon, LinearLayout.LayoutParams(dp(20), dp(20)))
         pill.addView(address, LinearLayout.LayoutParams(0, -1, 1f))
         pill.addView(urlClear, LinearLayout.LayoutParams(dp(40), dp(40)))
@@ -2166,15 +2163,13 @@ class MainActivity : Activity() {
             ChromeSettings.Row(ChromeUi.HOME, "Homepage", Store.prefs(this).getString("homepage", "").orEmpty().ifEmpty { "New tab page" }) { editHomepage() },
             ChromeSettings.Row(ChromeUi.BELL, Cs.notifications, null) { open("android.settings.APP_NOTIFICATION_SETTINGS", true) },
             ChromeSettings.Row(ChromeUi.TUNE, "Appearance", "Theme") { showAppearancePage() },
-            ChromeSettings.Row(ChromeUi.TUNE, Cs.accessibility, null) { pickTextSize() },
             ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { showSiteSettings() },
             ChromeSettings.Row(ChromeUi.TRANSLATE, Cs.languages, null) { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) },
-            ChromeSettings.Row(ChromeUi.DOWNLOAD_DONE, Cs.downloads, null) { hideChromePage(); showDownloads() },
             ChromeSettings.Row(ChromeUi.ROBOT, "ওয়ার্কস্পেস ও অটোমেশন", null) { showAutomationPage() },
             ChromeSettings.Row(ChromeUi.INFO, Cs.aboutApp, ver) {
                 val wv = try { androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this)?.versionName } catch (_: Exception) { null } ?: "?"
                 val info = "Application version: Daily Browser $ver\nOperating system: Android ${android.os.Build.VERSION.RELEASE}\nWebView: $wv"
-                AlertDialog.Builder(this).setTitle(Cs.aboutApp).setMessage(info).setPositiveButton("OK", null).setNeutralButton("Copy") { _, _ -> copyText(info) }.setNegativeButton("Share app") { _, _ -> shareApp() }.show()
+                AlertDialog.Builder(this).setTitle(Cs.aboutApp).setMessage(info).setPositiveButton("OK", null).setNeutralButton("Copy") { _, _ -> copyText(info) }.show()
             })
         showSettingsList(rows, Cs.settings, false) { hideChromePage() }
     }
@@ -2191,7 +2186,6 @@ class MainActivity : Activity() {
             toggle(ChromeUi.BUILD, "অটো-ক্লিক", 44, clickOn()),
             action(ChromeUi.CLOSE, "সব অটো-কাজ এখনই থামান", 45),
             action(ChromeUi.GROUP, "একসাথে ওয়ার্কস্পেস যোগ করুন", 62),
-            action(ChromeUi.KEY, "লগইন তথ্য", 61),
             action(ChromeUi.RECORD, if (Macro.isRecording()) "রেকর্ডার বন্ধ করুন" else "রেকর্ডার চালু করুন", 82),
             action(ChromeUi.CODE, "GitHub", 91),
             action(ChromeUi.BUILD, "ডেভেলপার ও ডিবাগ", 92)),
@@ -3553,8 +3547,8 @@ if(!el)return 'no';el.focus();el.dispatchEvent(new ClipboardEvent('paste',{clipb
 
     private fun switcherMenu(anchor: View) {
         val es = listOf<ChromeUi.E>(
-            ChromeUi.E.Row(1, Cs.newTab, ChromeUi.ADD_BOX), ChromeUi.E.Row(27, Cs.newIncognito, ChromeUi.INCOGNITO),
-            ChromeUi.E.Row(904, "Select tabs", ChromeUi.ADD_BOX), ChromeUi.E.Row(902, Cs.closeAllTabs, ChromeUi.CLOSE), ChromeUi.E.Row(903, Cs.deleteBrowsingData, ChromeUi.DELETE), ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
+            ChromeUi.E.Row(27, Cs.newIncognito, ChromeUi.INCOGNITO),
+            ChromeUi.E.Row(904, "Select tabs", ChromeUi.ADD_BOX), ChromeUi.E.Row(902, Cs.closeAllTabs, ChromeUi.CLOSE), ChromeUi.E.Row(6, Cs.settings, ChromeUi.SETTINGS))
         ChromeUi.showMenu(this, anchor, emptyList(), es) { id ->
             when (id) {
                 1 -> { newTab(null); openHome() }
@@ -4155,7 +4149,6 @@ return R('idle',null)}catch(e){return 'err'}})()"""
             ChromeUi.Btn(2, ChromeUi.REFRESH, ct != null))
         val es = mutableListOf<ChromeUi.E>()
         if (has(8)) es.add(ChromeUi.E.Row(8, Cs.updateApp, ChromeUi.DOWNLOAD, null, null, true))
-        es.add(ChromeUi.E.Row(1, Cs.newTab, ChromeUi.ADD_BOX))
         es.add(ChromeUi.E.Row(27, Cs.newIncognito, ChromeUi.INCOGNITO))
         if (ct != null && ct.jobKey == null && ct.site == null) es.add(ChromeUi.E.Row(38, if (ct.group == null) Cs.addToGroup else Cs.moveToGroup, ChromeUi.GROUP))
         es.add(ChromeUi.E.Sep)
@@ -4187,8 +4180,12 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                 es.add(ChromeUi.E.Row(it.itemId, clean, icons[it.itemId], null, if (it.isCheckable) it.isChecked else null))
             }
         }
+        @Suppress("DEPRECATION")
+        val vName = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1" } catch (_: Exception) { "0.1" }
+        es.add(ChromeUi.E.Sep)
+        es.add(ChromeUi.E.Row(900, "Daily Browser v$vName.${Updater.curVer(this)}", ChromeUi.SHARE))
         ChromeUi.showMenu(this, anchor, btns, es) { id ->
-            when (id) { 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 36 -> pickTextSize(); 37 -> openWith(); 38 -> cur?.let { groupTabs(listOf(it)) }; 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
+            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 36 -> pickTextSize(); 37 -> openWith(); 38 -> cur?.let { groupTabs(listOf(it)) }; 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
         }
     }
 
