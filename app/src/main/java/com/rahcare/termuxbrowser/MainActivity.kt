@@ -2170,12 +2170,32 @@ class MainActivity : Activity() {
             ChromeSettings.Row(ChromeUi.DESKTOP, Cs.siteSettings, null) { showSiteSettings() },
             ChromeSettings.Row(ChromeUi.TRANSLATE, Cs.languages, null) { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) },
             ChromeSettings.Row(ChromeUi.DOWNLOAD_DONE, Cs.downloads, null) { hideChromePage(); showDownloads() },
+            ChromeSettings.Row(ChromeUi.ROBOT, "ওয়ার্কস্পেস ও অটোমেশন", null) { showAutomationPage() },
             ChromeSettings.Row(ChromeUi.INFO, Cs.aboutApp, ver) {
                 val wv = try { androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this)?.versionName } catch (_: Exception) { null } ?: "?"
                 val info = "Application version: Daily Browser $ver\nOperating system: Android ${android.os.Build.VERSION.RELEASE}\nWebView: $wv"
-                AlertDialog.Builder(this).setTitle(Cs.aboutApp).setMessage(info).setPositiveButton("OK", null).setNeutralButton("Copy") { _, _ -> copyText(info) }.show()
+                AlertDialog.Builder(this).setTitle(Cs.aboutApp).setMessage(info).setPositiveButton("OK", null).setNeutralButton("Copy") { _, _ -> copyText(info) }.setNegativeButton("Share app") { _, _ -> shareApp() }.show()
             })
         showSettingsList(rows, Cs.settings, false) { hideChromePage() }
+    }
+
+    /** সাইডবার থেকে সরানো সেটিং ও মাঝেমধ্যের কাজ */
+    private fun showAutomationPage() {
+        fun onOff(b: Boolean) = if (b) "চালু" else "বন্ধ"
+        fun run(id: Int) { val m = buildMenu(); m.items.firstOrNull { it.itemId == id }?.let { m.click?.invoke(it) } }
+        fun toggle(icon: String, title: String, id: Int, on: Boolean) = ChromeSettings.Row(icon, title, onOff(on)) { run(id); showAutomationPage() }
+        fun action(icon: String, title: String, id: Int) = ChromeSettings.Row(icon, title, null) { hideChromePage(); run(id) }
+        showSettingsList(listOf(
+            toggle(ChromeUi.BOLT, "লিমিটে স্বয়ংক্রিয় সুইচ", 10, autoSwitch),
+            toggle(ChromeUi.SEND, "কাজ নিজে থেকে এজেন্টকে পাঠানো", 51, agentAuto()),
+            toggle(ChromeUi.BUILD, "অটো-ক্লিক", 44, clickOn()),
+            action(ChromeUi.CLOSE, "সব অটো-কাজ এখনই থামান", 45),
+            action(ChromeUi.GROUP, "একসাথে ওয়ার্কস্পেস যোগ করুন", 62),
+            action(ChromeUi.KEY, "লগইন তথ্য", 61),
+            action(ChromeUi.RECORD, if (Macro.isRecording()) "রেকর্ডার বন্ধ করুন" else "রেকর্ডার চালু করুন", 82),
+            action(ChromeUi.CODE, "GitHub", 91),
+            action(ChromeUi.BUILD, "ডেভেলপার ও ডিবাগ", 92)),
+            "ওয়ার্কস্পেস ও অটোমেশন", true) { showSettingsPage() }
     }
 
     private fun showSettingsList(rows: List<ChromeSettings.Row>, heading: String, icons: Boolean, back: () -> Unit) {
@@ -3937,7 +3957,9 @@ return R('idle',null)}catch(e){return 'err'}})()"""
     }
 
     // ---------- মেনু ----------
-    private fun menu(anchor: View) {
+    private fun menu(anchor: View) = showMenuSheet(buildMenu(), anchor)
+
+    private fun buildMenu(): SheetMenu {
         val m = SheetMenu()
         if (upd != null) m.menu.add(0, 8, 0, "⬆ অ্যাপ আপডেট করুন")
         if (cur?.web?.canGoForward() == true) m.menu.add(0, 12, 1, "এগিয়ে যান →")
@@ -4043,7 +4065,7 @@ return R('idle',null)}catch(e){return 'err'}})()"""
             }
             true
         }
-        showMenuSheet(m, anchor)
+        return m
     }
 
     /** মেনুর কম-ব্যবহৃত সারিগুলো একটা তালিকা-ডায়ালগে: বেছে নিলে আগের মতোই কাজ করে */
@@ -4155,7 +4177,8 @@ return R('idle',null)}catch(e){return 'err'}})()"""
         val icons = mapOf(82 to ChromeUi.RECORD, 50 to ChromeUi.ROBOT, 51 to ChromeUi.SEND, 9 to ChromeUi.SWAP, 11 to ChromeUi.GLOBE, 10 to ChromeUi.BOLT,
             62 to ChromeUi.GROUP, 61 to ChromeUi.KEY, 91 to ChromeUi.CODE, 92 to ChromeUi.BUILD, 7 to ChromeUi.DELETE)
         // নিজস্ব ফাংশন: Chrome-এর সারির ধাঁচেই (আইকন + লেখা), দল আলাদা করতে শুধু দাগ
-        for (ids in listOf(listOf(82), listOf(50, 51, 9, 11, 10), listOf(62, 61), listOf(91, 92, 7))) {
+        // মেনুতে শুধু রোজকার কাজ; বাকি সব Settings → "ওয়ার্কস্পেস ও অটোমেশন"-এ। রেকর্ডার চলার সময় থামানোর সারি থাকে
+        for (ids in listOf(if (Macro.isRecording()) listOf(82) else emptyList(), listOf(50, 9, 11))) {
             val its = ids.mapNotNull { id -> m.items.firstOrNull { it.itemId == id } }
             if (its.isEmpty()) continue
             es.add(ChromeUi.E.Sep)
@@ -4164,12 +4187,8 @@ return R('idle',null)}catch(e){return 'err'}})()"""
                 es.add(ChromeUi.E.Row(it.itemId, clean, icons[it.itemId], null, if (it.isCheckable) it.isChecked else null))
             }
         }
-        @Suppress("DEPRECATION")
-        val vName = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "0.1" } catch (_: Exception) { "0.1" }
-        es.add(ChromeUi.E.Sep)
-        es.add(ChromeUi.E.Row(900, "Daily Browser v$vName.${Updater.curVer(this)}", ChromeUi.SHARE))
         ChromeUi.showMenu(this, anchor, btns, es) { id ->
-            when (id) { 900 -> shareApp(); 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 36 -> pickTextSize(); 37 -> openWith(); 38 -> cur?.let { groupTabs(listOf(it)) }; 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
+            when (id) { 6 -> showSettingsPage(); 30 -> showDownloads(); 31 -> showRecentTabs(); 32 -> translatePage(); 33 -> addToHomeScreen(); 36 -> pickTextSize(); 37 -> openWith(); 38 -> cur?.let { groupTabs(listOf(it)) }; 34 -> newTab("https://support.google.com/chrome/?p=help&ctx=settings").let { openTabNow(it) }; else -> m.items.firstOrNull { it.itemId == id }?.let { mi -> m.click?.invoke(mi) } }
         }
     }
 
