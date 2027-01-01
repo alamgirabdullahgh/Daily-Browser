@@ -2617,6 +2617,7 @@ class MainActivity : Activity() {
     private var gcReloads = 0             // কানেক্টর পাতা ফের লোডের সংখ্যা (সর্বোচ্চ ২)
     private var gcWrong = 0               // ভুল পাতা শনাক্তের সংখ্যা (সর্বোচ্চ ৩)
     private var gcLastLoad = 0L
+    private var gcLastTick = 0L        // শেষ টিকের সময়; বড় ফাঁক মানে অ্যাপ থেমে ছিল (পর্দা বন্ধ/ব্যাকগ্রাউন্ড)
     private var gcSeenPage = false     // আসল GitHub কানেক্টর পাতা অন্তত একবার চিনেছি
     private var gcLoads = 0            // এই চেষ্টায় কানেক্টর ঠিকানা মোট কতবার লোড করেছি (কখনো শূন্য হয় না)
     private var gcSawConn = false      // কানেক্টর পাতায় 'Connected' একবার দেখা গেছে (পরে ভুল পাতায় ঘুরলেও লুপ না করে চ্যাটে ফেরা)
@@ -2668,6 +2669,7 @@ class MainActivity : Activity() {
         gcSawConn = false; gcSeenPage = false; gcLoads = 0
         gcPending = pending; gcPendSend = pendSend; gcCodeTries = 0; gcAskedNotif = false
         gcTrail.clear(); gcNote(if (manual) "হাতে চালু" else "নিজে চালু")
+        gcLastTick = gcStartAt
         if (!back.isNullOrBlank()) gcBack = back
         Toast.makeText(this, "Claude-এ GitHub কানেক্ট নেই — নিজে কানেক্ট করা হচ্ছে…", Toast.LENGTH_LONG).show()
         t.web.loadUrl(GitConnect.CONNECTORS)
@@ -2754,6 +2756,14 @@ class MainActivity : Activity() {
         override fun run() {
             val t = gcTab ?: return
             try {
+                // Handler-এর দেরি ঘুমের সময় গোনে না, কিন্তু ঘড়ি গোনে: থেমে থাকা সময় ৩ মিনিটের সীমা থেকে বাদ দিই,
+                // নইলে ফিরে আসার প্রথম টিকেই কোনো চেষ্টা ছাড়া "সময় শেষ" হয়ে যেত
+                val nowT = System.currentTimeMillis()
+                val gap = nowT - gcLastTick; gcLastTick = nowT
+                if (gap > 15000L) {
+                    gcStartAt += gap - 3000L; gcLastLoad += gap - 3000L
+                    gcNote("অ্যাপ থেমে ছিল ${gap / 1000} সেকেন্ড")
+                }
                 if (!tabs.contains(t)) {
                     // GitHub-এর নতুন উইন্ডো নিজে বন্ধ হলে (ইনস্টল শেষে) মূল ট্যাবে ফিরে কানেক্ট যাচাই; না থাকলে থামি (finally পরের টিক বসায়)
                     val o = gcOrigin
@@ -2773,7 +2783,8 @@ class MainActivity : Activity() {
                         // সময় শেষ হলেও পাতায় 'Connected' দেখালে সফল ধরে চ্যাটে ফিরি (আগে এখানে ব্যর্থ ধরে পাতায় ফেলে রাখা হতো)
                         gcTab = null
                         t.web.evaluateJavascript(GitConnect.claudeJs(false, true)) { raw0 ->
-                            if (Sites.unquote(raw0) == "connected") gcFinish(t, true, "GitHub কানেক্ট হয়েছে ✔ — চ্যাটে ফিরছি")
+                            val r0 = Sites.unquote(raw0)
+                            if (r0 == "connected" || r0 == "listed") gcFinish(t, true, "GitHub কানেক্ট হয়েছে ✔ — চ্যাটে ফিরছি")
                             else gcFinish(t, false, "GitHub কানেক্ট: সময় শেষ — হাতে শেষ করুন")
                         }
                     } else gcFinish(t, false, "GitHub কানেক্ট: সময় শেষ — হাতে শেষ করুন")
